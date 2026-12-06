@@ -30,6 +30,30 @@ def headers(client, role):
     return {"Authorization": "Bearer " + res.json()["access_token"]}
 
 
+def test_controlled_passwords_are_scoped_to_the_fictional_workspace(port, monkeypatch):
+    client, _ = port
+    options = client.get("/api/auth/options").json()
+    assert options["workspace_mode"] == "portfolio"
+    assert options["submission_access"] is False
+    assert {entry["role"]: entry["password"] for entry in options["roles"]} == fx.ROLE_PASSWORDS
+    for role, password in fx.ROLE_PASSWORDS.items():
+        login = client.post("/api/auth/login", json={"role": role, "password": password})
+        assert login.status_code == 200 and login.json()["role"] == role
+        me = client.get("/api/auth/me", headers={"Authorization": "Bearer " + login.json()["access_token"]})
+        assert me.json()["workspace_mode"] == "portfolio"
+
+    admin_with_buyer_password = client.post("/api/auth/login", json={
+        "role": "admin", "password": fx.ROLE_PASSWORDS["buyer"],
+    })
+    assert admin_with_buyer_password.status_code == 401
+    monkeypatch.delenv("CORVO_PORTFOLIO_ENABLED")
+    assert client.get("/api/auth/options").json()["roles"] == []
+    rejected = client.post("/api/auth/login", json={
+        "role": "admin", "password": fx.ROLE_PASSWORDS["admin"],
+    })
+    assert rejected.status_code == 401
+
+
 def start(client, scenario="pump"):
     result = client.post("/api/investigations", json={"scenario": scenario})
     assert result.status_code == 201, result.text

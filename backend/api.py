@@ -31,7 +31,7 @@ from .investigations.workflow import check_approval as check_investigation_appro
 from .language import interpret
 from .chat import parse_message
 from .workspace import workspace_mode,isolated_demo,WrongWorkspaceError,assert_demo_rows,assert_demo_text
-from .security import public_passwords
+from .security import portfolio_role_passwords,public_passwords
 from .security import consume_rate_limit
 from .schemas import RunResponse,Page,LoginResponse,RequirementResponse,PolicyResponse,PolicyDefinition,ComparisonResponse,SimulationResponse,ActionResponse,ChatResponse,ProcessingResult
 
@@ -95,7 +95,7 @@ class AuthOptions(Body):
     submission_access:bool
     registration_enabled:bool
     roles:list[PublicRole]
-    workspace_mode:Literal['live','demo']='live'
+    workspace_mode:Literal['live','demo','portfolio']='live'
     demo_url:str|None=None
 class DemoPreviewResponse(Body):
     mode:Literal['synthetic_preview']='synthetic_preview'
@@ -175,8 +175,14 @@ def sign_in(body:LoginBody):
     return authenticate(body.username or body.role,body.password)
 @app.get('/api/auth/options',tags=['Authentication'],response_model=AuthOptions)
 def auth_options():
+    with Session() as s:
+        portfolio_passwords=portfolio_role_passwords(s)
     enabled=submission_access()
-    return {'submission_access':enabled,'registration_enabled':registration_enabled(),'roles':[{'role':role,'password':password} for role,password in public_passwords().items()] if enabled else [],'workspace_mode':workspace_mode(),'demo_url':os.getenv('PUBLIC_DEMO_URL') or None}
+    passwords=portfolio_passwords or (public_passwords() if enabled else {})
+    return {'submission_access':enabled,'registration_enabled':registration_enabled(),
+            'roles':[{'role':role,'password':password} for role,password in passwords.items()],
+            'workspace_mode':'portfolio' if portfolio_passwords else workspace_mode(),
+            'demo_url':None if portfolio_passwords else os.getenv('PUBLIC_DEMO_URL') or None}
 
 @app.post('/api/auth/register',tags=['Authentication'],response_model=LoginResponse,status_code=201,description='Create a requester account only in the isolated fictional demo or local development when enabled. Hosted assessment registration returns 403; assessment identities must be provisioned privately by the owner.')
 def register(body:RegisterBody,request:Request):
@@ -206,7 +212,10 @@ def register(body:RegisterBody,request:Request):
         audit(s,body.username,'user.self_registered',{'user_id':body.username,'role':'requester'})
     return authenticate(body.username,body.password)
 @app.get('/api/auth/me',tags=['Authentication'])
-def me(actor=Depends(user)): return {'id':str(actor),'role':role_of(actor),'demo_mode':DEMO,'access_scope':getattr(actor,'access_scope','standard'),'workspace_mode':workspace_mode()}
+def me(actor=Depends(user)):
+    with Session() as s:
+        mode='portfolio' if portfolio_role_passwords(s) else workspace_mode()
+    return {'id':str(actor),'role':role_of(actor),'demo_mode':DEMO,'access_scope':getattr(actor,'access_scope','standard'),'workspace_mode':mode}
 @app.post('/api/auth/logout',tags=['Authentication'])
 def logout(actor=Depends(user)):
     with Session.begin() as s:

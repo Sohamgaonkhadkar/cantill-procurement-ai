@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from .db import User,AuthSession,AuthThrottle,Audit,now as timestamp
 from .workspace import isolated_demo,DEMO_PASSWORDS
+from .investigations.fixtures import ROLE_PASSWORDS as PORTFOLIO_ROLE_PASSWORDS, enabled as portfolio_enabled
 
 SECRET=os.getenv('SESSION_SECRET') or secrets.token_hex(32)
 DEMO=os.getenv('DEMO_MODE','true').lower()=='true' and not bool(os.getenv('VERCEL'))
@@ -19,6 +20,9 @@ def submission_access():
 
 def public_passwords():
     return DEMO_PASSWORDS if isolated_demo() else SUBMISSION_PASSWORDS
+
+def portfolio_role_passwords(session):
+    return PORTFOLIO_ROLE_PASSWORDS if DEMO and not isolated_demo() and portfolio_enabled(session) else {}
 
 def registration_enabled():
     return os.getenv('PUBLIC_REGISTRATION','false').lower()=='true' and (DEMO or isolated_demo())
@@ -86,6 +90,11 @@ def authenticate(name,password):
             # never exposes or substitutes the private operational passwords.
             if submission_access() and name in public_passwords() and account and account.payload.get('type') in {'controlled_demo_account','public_demo_role'}:
                 valid=valid or hmac.compare_digest(password.encode(),public_passwords()[name].encode())
+            if (account and account.role==name and account.payload.get('type')=='controlled_demo_account'
+                    and name in PORTFOLIO_ROLE_PASSWORDS
+                    and hmac.compare_digest(password.encode(),PORTFOLIO_ROLE_PASSWORDS[name].encode())
+                    and name in portfolio_role_passwords(s)):
+                valid=True
             if not account or account.payload.get('enabled',True) is False or not valid or not account_allowed(account):
                 throttle.failures+=1
                 failure=HTTPException(401,'Invalid credentials')

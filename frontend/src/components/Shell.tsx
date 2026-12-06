@@ -310,11 +310,13 @@ function Header({
             className="live-dot h-1.5 w-1.5 rounded-full bg-current"
             aria-hidden
           />
-          {identity?.workspace_mode === "demo"
-            ? "DEMO · FICTIONAL DATA"
-            : IS_MOCK
-              ? "MOCK · SYNTHETIC DATA"
-              : "ASSESSMENT · PRIVATE DATA"}
+          {identity?.workspace_mode === "portfolio"
+            ? "PORTFOLIO · FICTIONAL DATA"
+            : identity?.workspace_mode === "demo"
+              ? "DEMO · FICTIONAL DATA"
+              : IS_MOCK
+                ? "MOCK · SYNTHETIC DATA"
+                : "ASSESSMENT · PRIVATE DATA"}
         </span>
       </div>
 
@@ -380,11 +382,13 @@ function Header({
                 <div className="my-3 h-px bg-lavender/15" />
                 <div className="num text-[11px] text-lavender">
                   DATA MODE ·{" "}
-                  {identity?.workspace_mode === "demo"
-                    ? "DEMO (fictional)"
-                    : IS_MOCK
-                      ? "MOCK (synthetic)"
-                      : "LIVE (FastAPI)"}
+                  {identity?.workspace_mode === "portfolio"
+                    ? "PORTFOLIO (fictional)"
+                    : identity?.workspace_mode === "demo"
+                      ? "DEMO (fictional)"
+                      : IS_MOCK
+                        ? "MOCK (synthetic)"
+                        : "LIVE (FastAPI)"}
                 </div>
                 <button
                   onClick={() => {

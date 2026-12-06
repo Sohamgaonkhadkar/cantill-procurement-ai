@@ -15,7 +15,7 @@ import { HERO_POSTER } from "@/components/media/assets";
 type Identity = {
   id: string;
   role: "admin" | "buyer" | "requester";
-  workspace_mode?: "live" | "demo";
+  workspace_mode?: "live" | "demo" | "portfolio";
 };
 type Auth = {
   identity: Identity | null;
@@ -145,26 +145,37 @@ export function Login() {
     ),
     retry: false,
   });
+  const portfolioWorkspace = options.data?.workspace_mode === "portfolio";
   const roleOptions =
-    options.data?.workspace_mode === "demo" ? options.data : demoOptions.data;
+    portfolioWorkspace || options.data?.workspace_mode === "demo"
+      ? options.data
+      : demoOptions.data;
   const routedDemo =
     options.data?.workspace_mode === "live" && Boolean(options.data.demo_url);
   const canRegister = routedDemo
     ? demoOptions.data?.registration_enabled
     : options.data?.registration_enabled;
-  const publicPassword =
-    kind === "role" &&
-    roleOptions?.workspace_mode === "demo" &&
-    roleOptions.submission_access
-      ? roleOptions.roles.find((item) => item.role === role)?.password
+  const controlledPassword = (selectedRole: string) =>
+    roleOptions?.workspace_mode === "portfolio" ||
+    (roleOptions?.workspace_mode === "demo" && roleOptions.submission_access)
+      ? roleOptions.roles.find((item) => item.role === selectedRole)?.password
       : undefined;
+  const publicPassword = kind === "role" ? controlledPassword(role) : undefined;
   useEffect(() => {
-    if (options.data?.submission_access === false && !options.data.demo_url) {
+    if (
+      !portfolioWorkspace &&
+      options.data?.submission_access === false &&
+      !options.data.demo_url
+    ) {
       setKind("individual");
       setPassword("");
       setShowPassword(false);
     }
-  }, [options.data?.submission_access, options.data?.demo_url]);
+  }, [
+    options.data?.submission_access,
+    options.data?.demo_url,
+    portfolioWorkspace,
+  ]);
   useEffect(() => {
     if (publicPassword) {
       setPassword(publicPassword);
@@ -255,7 +266,11 @@ export function Login() {
               ? "Explore the isolated demo with fictional procurement data."
               : "Choose a built-in account, or sign in with your own individual credentials."}
           </p>
-          {options.data?.workspace_mode === "demo" ? (
+          {portfolioWorkspace ? (
+            <p className="demo-workspace-invite" role="note">
+              Portfolio workspace · fictional data
+            </p>
+          ) : options.data?.workspace_mode === "demo" ? (
             <div className="demo-workspace-invite" role="note">
               <strong>Demo workspace · fictional data</strong>
               <p>
@@ -292,11 +307,8 @@ export function Login() {
                 setCreating(false);
                 setIndividualDemo(false);
                 const demoPassword =
-                  e.target.value === "role" &&
-                  roleOptions?.workspace_mode === "demo" &&
-                  roleOptions.submission_access
-                    ? roleOptions.roles.find((item) => item.role === role)
-                        ?.password
+                  e.target.value === "role"
+                    ? controlledPassword(role)
                     : undefined;
                 setPassword(demoPassword ?? "");
                 setShowPassword(Boolean(demoPassword));
@@ -304,7 +316,9 @@ export function Login() {
               }}
             >
               <option value="role">
-                {options.data?.workspace_mode === "demo" || routedDemo
+                {portfolioWorkspace ||
+                options.data?.workspace_mode === "demo" ||
+                routedDemo
                   ? "Controlled role account · automatic password"
                   : "Controlled role account · private password"}
               </option>
@@ -321,13 +335,7 @@ export function Login() {
                 value={role}
                 onChange={(e) => {
                   setRole(e.target.value);
-                  const demoPassword =
-                    roleOptions?.workspace_mode === "demo" &&
-                    roleOptions.submission_access
-                      ? roleOptions.roles.find(
-                          (item) => item.role === e.target.value,
-                        )?.password
-                      : undefined;
+                  const demoPassword = controlledPassword(e.target.value);
                   setPassword(demoPassword ?? "");
                   setShowPassword(Boolean(demoPassword));
                   setError(null);
@@ -417,9 +425,9 @@ export function Login() {
           ) : null}
           {publicPassword ? (
             <p className="text-sm text-lavender mt-3 mb-3">
-              {roleOptions?.workspace_mode === "demo"
-                ? "Public demo password filled automatically for the selected role."
-                : "Submission password is filled automatically for the selected shared role."}
+              {portfolioWorkspace
+                ? "Fictional portfolio password filled automatically for the selected role."
+                : "Public demo password filled automatically for the selected role."}
             </p>
           ) : null}
           {kind === "role" && routedDemo && demoOptions.isPending ? (

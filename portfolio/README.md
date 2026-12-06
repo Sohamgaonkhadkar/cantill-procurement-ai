@@ -24,7 +24,7 @@ VITE_PORTFOLIO_INVESTIGATIONS=true npm --prefix frontend run build
 .venv/bin/python -m uvicorn backend.api:app --host 127.0.0.1 --port 3000
 ```
 
-Open `http://127.0.0.1:3000` on the computer running the server. Select **Individual account** and sign in with username `buyer` and the local fictional password `corvo-demo`. The portfolio bootstrap applies Alembic migrations and seeds the database once. Its workspace marker and loopback, database-name, and feature checks keep the feature confined to this local exercise.
+Open `http://127.0.0.1:3000` on the computer running the server. Select **Controlled role account** and choose **Buyer**. The fictional password fills automatically. The portfolio bootstrap applies Alembic migrations and seeds the database once. Its workspace marker and loopback, database-name, and feature checks keep the feature confined to this local exercise.
 
 ## Run the buyer demo
 

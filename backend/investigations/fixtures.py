@@ -16,6 +16,7 @@ from ..service import save_data
 VERSION = "pumps-v1"
 WORKSPACE = "corvo_portfolio"
 MARKER = "portfolio-workspace"
+ROLE_PASSWORDS = {role: f"corvo-portfolio-{role}" for role in ("requester", "buyer", "admin")}
 POLICY_OLD = "PORT-2027.1"
 POLICY_NEW = "PORT-2027.2"
 AMENDMENT_DAY = "2027-09-15"

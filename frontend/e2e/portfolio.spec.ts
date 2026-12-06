@@ -8,9 +8,18 @@ test("buyer investigates, reloads a paused case, inspects evidence and reviews",
     "Run with playwright.portfolio.config.ts",
   );
   await page.goto("/investigations");
-  await expect(page.getByRole("textbox", { name: "Username" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Username" }).fill("buyer");
-  await page.getByLabel("Password", { exact: true }).fill("corvo-demo");
+  const accountType = page.getByLabel("Account type");
+  const role = page.getByLabel("Role", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveValue("corvo-portfolio-requester");
+  await role.selectOption("admin");
+  await expect(password).toHaveValue("corvo-portfolio-admin");
+  await accountType.selectOption("individual");
+  await expect(password).toHaveValue("");
+  await accountType.selectOption("role");
+  await expect(password).toHaveValue("corvo-portfolio-admin");
+  await role.selectOption("buyer");
+  await expect(password).toHaveValue("corvo-portfolio-buyer");
   await page.getByRole("button", { name: /sign in/i }).click();
   await page
     .getByRole("link", { name: "Investigations", exact: true })
@@ -30,8 +39,8 @@ test("buyer investigates, reloads a paused case, inspects evidence and reviews",
   await page.getByRole("button", { name: "Pause investigation" }).click();
   const caseUrl = page.url();
   await page.reload();
-  await page.getByRole("textbox", { name: "Username" }).fill("buyer");
-  await page.getByLabel("Password", { exact: true }).fill("corvo-demo");
+  await role.selectOption("buyer");
+  await expect(password).toHaveValue("corvo-portfolio-buyer");
   await page.getByRole("button", { name: /sign in/i }).click();
   await page
     .getByRole("link", { name: "Investigations", exact: true })
