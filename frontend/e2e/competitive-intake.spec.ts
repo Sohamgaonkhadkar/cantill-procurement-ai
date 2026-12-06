@@ -47,12 +47,13 @@ test("local spoken intake, safe policy handoff and calendar processing work thro
   await expect(page.getByLabel("Amendment text", { exact: true })).toHaveValue(
     source,
   );
-  await page.getByRole("link", { name: "Batch Lab", exact: true }).click();
+  await page.getByRole("link", { name: "Request Studio", exact: true }).click();
+  await page.getByRole("link", { name: "Files and multiple items", exact: true }).click();
   await page.getByLabel("Batch processing mode").selectOption("calendar");
   await page.getByLabel("Batch policy version").selectOption("5.0");
   const csv =
     "pr_no,pr_line,created_at,requester,department,plant,item_code,description,quantity,uom,estimated_unit_price,need_by_date,urgency\nCALENDAR-BROWSER,1,2026-11-14 10:00,Fictional,Testing,P-A,ITM-9001,Bearing,1,NOS,,2026-11-20,Normal\n";
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "calendar.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
@@ -66,7 +67,7 @@ test("local spoken intake, safe policy handoff and calendar processing work thro
   const response = await pending;
   expect(response.status()).toBe(200);
   expect((await response.json()).policy_mode).toBe("calendar");
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "oversize.csv",
     mimeType: "text/csv",
     buffer: Buffer.alloc(4_000_001),

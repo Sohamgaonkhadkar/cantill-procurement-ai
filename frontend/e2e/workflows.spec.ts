@@ -186,13 +186,16 @@ async function go(page: Page, label: string) {
     await page
       .getByRole("button", { name: "Open navigation", exact: true })
       .click();
-  await page.getByRole("link", { name: label, exact: true }).click();
+  await page.getByRole("link", { name: label === "Batch Lab" ? "Request Studio" : label, exact: true }).click();
+  if (label === "Batch Lab") {
+    await page.getByRole("link", { name: "Files and multiple items", exact: true }).click();
+  }
   const titles: Record<string, string> = {
     Overview: "PROCUREMENT",
     "Request Studio": "Start with what you need.",
-    "Buyer Inbox": "Decide, then move on.",
+    "Buyer Inbox": "Buyer Inbox",
     "Decision X-Ray": "Inspect the machine.",
-    "Batch Lab": "Raw lines. Controlled outcomes.",
+    "Batch Lab": "Review and process request lines",
     "Policy Reactor": "Change the rules. Keep the proof.",
     "Supplier Constellation": "Who can deliver, and how well.",
     "Contract Vault": "Every agreement, under inspection.",
@@ -307,7 +310,7 @@ test("real CSV, consolidated approval, policy amendment lifecycle, replay and au
   page.on("pageerror", (e) => errors.push(e.message));
   await login(page);
   await go(page, "Batch Lab");
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "synthetic.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
@@ -399,7 +402,7 @@ test("real CSV, consolidated approval, policy amendment lifecycle, replay and au
     expect((await response).status()).toBe(200);
   }
   await go(page, "Batch Lab");
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "synthetic.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
@@ -654,7 +657,7 @@ test("real authorization errors, invalid CSV and API outage never produce synthe
 }) => {
   await login(page);
   await go(page, "Batch Lab");
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "bad.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("description,quantity,plant\nwrong,2,P-A"),
@@ -977,7 +980,7 @@ test("keyboard dialogs retain focus and Arena 3D has a complete 2D alternative",
     page.getByRole("button", { name: "Open command palette" }),
   ).toBeFocused();
   await go(page, "Batch Lab");
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "synthetic-keyboard.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),

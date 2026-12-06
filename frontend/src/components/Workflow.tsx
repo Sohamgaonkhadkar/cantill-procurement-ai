@@ -79,17 +79,20 @@ export function Pagination({
     </div>
   );
 }
-export function useRunSelection() {
+export function useRunSelection(allRuns = false) {
   const [params, setParams] = useSearchParams();
   const [offset, setOffset] = useState(0);
   const runs = useRuns(offset);
-  const runId = params.get("run_id") ?? runs.data?.items[0]?.id ?? "";
+  const runId =
+    params.get("run_id") ?? (allRuns ? "" : (runs.data?.items[0]?.id ?? ""));
   return {
     runs,
     runId,
+    allRuns,
     setRunId: (value: string) =>
       setParams((previous) => {
-        previous.set("run_id", value);
+        if (value) previous.set("run_id", value);
+        else previous.delete("run_id");
         return previous;
       }),
     setOffset,
@@ -100,7 +103,7 @@ export function RunPicker({
 }: {
   selection: ReturnType<typeof useRunSelection>;
 }) {
-  const { runs, runId, setRunId, setOffset } = selection;
+  const { runs, runId, allRuns, setRunId, setOffset } = selection;
   return (
     <div className="surface-dark p-4 space-y-3">
       <label className="field">
@@ -110,6 +113,7 @@ export function RunPicker({
           value={runId}
           onChange={(e) => setRunId(e.target.value)}
         >
+          {allRuns ? <option value="">All processing runs</option> : null}
           {runId && !runs.data?.items.some((x) => x.id === runId) ? (
             <option value={runId}>{runId}</option>
           ) : null}
@@ -147,7 +151,7 @@ export function RequirementsTable({
   runId,
 }: {
   items: RequirementResponse[];
-  runId: string;
+  runId?: string;
 }) {
   return (
     <div className="paper-texture table-wrap">
@@ -172,6 +176,16 @@ export function RequirementsTable({
                 <div className="text-xs text-ink-2">
                   {r.lines.map((l) => `${l.pr_no}:${l.pr_line}`).join(", ")}
                 </div>
+                {!runId && typeof r.run_id === "string" ? (
+                  <div className="text-xs text-ink-2">
+                    {formatDate(r.created_at)} · {r.run_id}
+                    <div>
+                      {[...new Set(r.lines.map((line) => line.requester))].join(
+                        ", ",
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </td>
               <td>
                 {r.item_code}
@@ -188,7 +202,13 @@ export function RequirementsTable({
               <td className="num">{formatMoney(r.group_value_inr)}</td>
               <td>{r.approval_status}</td>
               <td>
-                <Link className="text-ultra underline" to={traceUrl(r, runId)}>
+                <Link
+                  className="text-ultra underline"
+                  to={traceUrl(
+                    r,
+                    typeof r.run_id === "string" ? r.run_id : (runId ?? ""),
+                  )}
+                >
                   Inspect
                 </Link>
               </td>

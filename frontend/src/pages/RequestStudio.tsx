@@ -49,6 +49,13 @@ export default function RequestStudio() {
           title="Start with what you need."
           lede="Describe your request. Inspect the specification, correct it and confirm before creating a PR."
         />
+        <Link
+          className="mt-4 inline-block text-mint underline"
+          to="/request-studio?view=upload&method=text"
+          state={{ narrative: input }}
+        >
+          Create a request with multiple items
+        </Link>
         <div className="chat-privacy-note mt-5" role="status">
           <strong>
             {ai.data?.external_eligible

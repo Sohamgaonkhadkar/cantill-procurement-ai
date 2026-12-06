@@ -10,11 +10,10 @@ import {
 import { useAuth, Login } from "./auth";
 import type { ReactNode } from "react";
 const Overview = lazy(() => import("@/pages/Overview"));
-const RequestStudio = lazy(() => import("@/pages/RequestStudio"));
+const IntakeWorkspace = lazy(() => import("@/pages/IntakeWorkspace"));
 const Investigations = lazy(() => import("@/pages/Investigations"));
 const BuyerInbox = lazy(() => import("@/pages/BuyerInbox"));
 const DecisionXray = lazy(() => import("@/pages/DecisionXray"));
-const BatchLab = lazy(() => import("@/pages/BatchLab"));
 const PolicyReactor = lazy(() => import("@/pages/PolicyReactor"));
 const SupplierConstellation = lazy(
   () => import("@/pages/SupplierConstellation"),
@@ -69,7 +68,7 @@ export default function App() {
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Overview />} />
-            <Route path="request-studio" element={<RequestStudio />} />
+            <Route path="request-studio" element={<IntakeWorkspace />} />
             {PORTFOLIO_INVESTIGATIONS ? (
               <Route
                 path="investigations"
@@ -90,7 +89,7 @@ export default function App() {
             />
             <Route path="decision-xray" element={<DecisionXray />} />
             <Route path="decision-xray/:requestId" element={<DecisionXray />} />
-            <Route path="batch-lab" element={<BatchLab />} />
+            <Route path="batch-lab" element={<IntakeWorkspace />} />
             <Route
               path="policy-reactor"
               element={

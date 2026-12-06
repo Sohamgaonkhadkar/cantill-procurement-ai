@@ -163,6 +163,16 @@ python -m scripts.check_repository
 
 Browser tests start isolated FastAPI/SQLite with synthetic masters. Install Chromium with `npx playwright install chromium` from `frontend/`. The Python virtual environment must exist; `CORVO_PYTHON` selects another interpreter. PostgreSQL-specific tests require an explicitly disposable database named `corvo_test`; never point tests at hosted assessment data.
 
+## Request intake and review queue
+
+In **Request Studio**, choose the conversation or **Files and multiple items**. Exact-schema CSVs still use the existing batch processor and export. Reviewable intake accepts CSV, TSV, XLSX, JSON, DOCX, plain text and text-based PDF. It maps known header aliases, formats unambiguous dates, and proposes item and unit matches using the catalog. Compare the editable rows with the source before processing. Structured formats with unsupported, scanned or unreadable content can be entered manually or pasted as text. Use exact CSV for batches above the 2,000-row review limit.
+
+For multiple items, enter one item per line or separate explicit quantities in the same text. The optional demo provider may identify verbatim item spans on consented fictional text. The local parser and procurement engine validate all extracted fields. Private files and live workspace text stay local.
+
+**Buyer Inbox** defaults to pending requirements across processing runs and supports sorting by due date and searching by requester or PR number. The **Overview** lists recent and older purchase requests with pagination. Requesters see their own runs. Buyers and admins can open the requirement in its original processing run.
+
+**Policy Reactor** imports PDF, DOCX, TXT or structured JSON into a draft. The draft records the source filename, format and upload hash. Review, approval and activation remain separate actions.
+
 ## Freeze, submission and limits
 
 **19 November 2026, 10:00 AM IST:** source-code freeze and application-link deadline. Afterward, do not change source, documentation, dependencies or tests. Apply the received amendment through the frozen application.

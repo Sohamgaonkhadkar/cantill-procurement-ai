@@ -1,24 +1,19 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowUpRight,
-  MessageSquarePlus,
-  Layers,
-  ScanLine,
-} from "lucide-react";
-import { useOverview, useRequests } from "@/api/hooks";
+import { ArrowUpRight, MessageSquarePlus, ScanLine } from "lucide-react";
+import { useRequests } from "@/api/hooks";
 import { IndustrialHero } from "@/components/media/IndustrialHero";
 import { MaterialBand } from "@/components/media/MaterialBand";
 import { VISUALS } from "@/components/media/assets";
+import { useAuth } from "@/auth";
 import { useMainScroll } from "@/components/Shell";
-import { RequirementsTable } from "@/components/Workflow";
+import { Pagination, RequirementsTable } from "@/components/Workflow";
 import { LoadingBlock, ErrorBlock } from "@/components/ui";
 export default function Overview() {
-  const overview = useOverview();
-  const requests = useRequests({
-    run_id: overview.data?.latest_run?.id ?? undefined,
-    status: "pending",
-    limit: 8,
-  });
+  const { identity } = useAuth();
+  const [offset, setOffset] = useState(0);
+  const [search, setSearch] = useState("");
+  const requests = useRequests({ order: "newest", limit: 8, offset, search });
   return (
     <div>
       <IndustrialHero scrollRef={useMainScroll()} />
@@ -28,15 +23,8 @@ export default function Overview() {
             to: "/request-studio",
             icon: MessageSquarePlus,
             title: "Start a request",
-            copy: "Describe what you need. We’ll clarify the details.",
+            copy: "Describe one item or upload several request lines.",
             step: "01",
-          },
-          {
-            to: "/batch-lab",
-            icon: Layers,
-            title: "Process a batch",
-            copy: "Turn a CSV into decisions with a trace for every line.",
-            step: "02",
           },
           {
             to: "/decision-xray",
@@ -69,24 +57,41 @@ export default function Overview() {
       <section className="paper-texture px-6 py-10 text-ink md:px-10">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="eyebrow">02 — LATEST RUN / WORK QUEUE</div>
+            <div className="eyebrow">REQUEST HISTORY</div>
             <h2 className="font-display mt-3 text-[clamp(28px,4vw,40px)]">
-              Awaiting a decision
+              Purchase requests
             </h2>
           </div>
-          <Link to="/inbox" className="text-ultra underline">
-            Open buyer inbox
-          </Link>
+          {identity?.role !== "requester" ? (
+            <Link to="/inbox" className="text-ultra underline">
+              Open buyer inbox
+            </Link>
+          ) : null}
         </div>
+        <label className="field mb-5 max-w-lg">
+          Search purchase requests
+          <input
+            value={search}
+            maxLength={200}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
         {requests.isPending ? (
           <LoadingBlock />
         ) : requests.error ? (
           <ErrorBlock error={requests.error} />
         ) : (
-          <RequirementsTable
-            items={requests.data?.items ?? []}
-            runId={overview.data?.latest_run?.id ?? ""}
-          />
+          <>
+            <RequirementsTable items={requests.data?.items ?? []} />
+            <Pagination
+              page={requests.data}
+              onChange={setOffset}
+              pending={requests.isFetching}
+            />
+          </>
         )}
       </section>
     </div>

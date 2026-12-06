@@ -24,10 +24,11 @@ test("CSV preview preserves quoted fields in a compact accessible table on mobil
   await page
     .getByRole("button", { name: "Open navigation", exact: true })
     .click();
-  await page.getByRole("link", { name: "Batch Lab", exact: true }).click();
+  await page.getByRole("link", { name: "Request Studio", exact: true }).click();
+  await page.getByRole("link", { name: "Files and multiple items", exact: true }).click();
   const headers =
     "pr_no,pr_line,created_at,requester,department,plant,item_code,description,quantity,uom,estimated_unit_price,need_by_date,urgency";
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "fictional-preview.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(

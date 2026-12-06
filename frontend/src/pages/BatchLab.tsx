@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type RunResponse } from "@/api";
+import type { IntakeDraft } from "@/api/generated";
 import { usePolicies } from "@/api/hooks";
 import {
   Page,
@@ -46,13 +48,26 @@ export const OUTPUT_HEADERS = [
 ];
 export default function BatchLab() {
   const selection = useRunSelection();
+  const location = useLocation();
+  const [params] = useSearchParams();
   const qc = useQueryClient();
   const policies = usePolicies();
   const [file, setFile] = useState<File | null>(null);
+  const [draft, setDraft] = useState<IntakeDraft | null>(null);
+  const [draftPage, setDraftPage] = useState(0);
+  const [narrative, setNarrative] = useState(() =>
+    typeof location.state?.narrative === "string"
+      ? location.state.narrative
+      : "",
+  );
+  const [acknowledged, setAcknowledged] = useState(false);
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus });
   const [preview, setPreview] = useState<string[][]>([]);
   const [fileError, setFileError] = useState<unknown>(null);
-  const [version, setVersion] = useState("5.0");
-  const [policyMode, setPolicyMode] = useState<"pinned" | "calendar">("pinned");
+  const [version, setVersion] = useState("");
+  const [policyMode, setPolicyMode] = useState<"pinned" | "calendar">(
+    "calendar",
+  );
   const [local, setLocal] = useState<RunResponse | null>(null);
   const [other, setOther] = useState("");
   const [page, setPage] = useState(0);
@@ -63,7 +78,14 @@ export default function BatchLab() {
   });
   const run = local?.id === selection.runId ? local : existing.data;
   const process = useMutation({
-    mutationFn: () => api.processBatch(file!, version, policyMode),
+    mutationFn: () =>
+      draft
+        ? api.processIntake({
+            rows: draft.rows.map((entry) => entry.row),
+            policy_version: version || null,
+            policy_mode: policyMode,
+          })
+        : api.processBatch(file!, version, policyMode),
     onSuccess: (r) => {
       setLocal(r);
       selection.setRunId(r.id);
@@ -93,53 +115,156 @@ export default function BatchLab() {
     download.reset();
     setPage(0);
   }, [selection.runId]);
-  async function load(f?: File) {
-    if (!f) return;
+  const extraction = useMutation({
+    mutationFn: async (input: File | string) => {
+      if (typeof input === "string") {
+        return {
+          draft: await api.draftIntake({
+            text: input,
+            request_id: crypto.randomUUID(),
+            fictional_acknowledged: acknowledged,
+          }),
+        };
+      }
+      if (input.size > 4_000_000) throw new Error("Choose a file up to 4 MB.");
+      if (input.name.toLowerCase().endsWith(".csv")) {
+        try {
+          const parsed = parseCsv((await input.text()).replace(/^\uFEFF/, ""));
+          const header = parsed[0];
+          if (
+            header &&
+            parsed.length > 1 &&
+            new Set(header).size === header.length &&
+            INPUT_HEADERS.every((name) => header.includes(name)) &&
+            parsed.every((line) => line.length === header.length)
+          ) {
+            return { file: input, preview: parsed.slice(0, 6) };
+          }
+        } catch {
+          // The intake reader can recover headers and alternate delimiters.
+        }
+      }
+      return { draft: await api.extractIntake(input) };
+    },
+    onSuccess: (result) => {
+      setDraft(result.draft ?? null);
+      setFile(result.file ?? null);
+      setPreview(result.preview ?? []);
+      setDraftPage(0);
+    },
+    onError: setFileError,
+  });
+  function load(input?: File | string) {
+    if (!input) return;
     setFile(null);
+    setDraft(null);
     setFileError(null);
     setPreview([]);
-    try {
-      if (!f.name.toLowerCase().endsWith(".csv"))
-        throw new Error("Choose a CSV file.");
-      if (f.size > 4_000_000)
-        throw new Error(
-          "Maximum hosted CSV size is 4,000,000 bytes, leaving room for multipart overhead. Keep the business batch intact; do not split grouping or contract allocation across uploads.",
-        );
-      const parsed = parseCsv((await f.text()).replace(/^\uFEFF/, ""));
-      const missing = INPUT_HEADERS.filter((h) => !parsed[0]?.includes(h));
-      if (parsed[0] && new Set(parsed[0]).size !== parsed[0].length)
-        throw new Error("CSV headers must be unique.");
-      if (missing.length)
-        throw new Error("Missing CSV headers: " + missing.join(", "));
-      if (parsed.length < 2) throw new Error("CSV contains no data rows.");
-      if (parsed.some((row) => row.length !== parsed[0].length))
-        throw new Error(
-          "Each CSV row must contain the same number of fields as the header.",
-        );
-      setPreview(parsed.slice(0, 6));
-      setFile(f);
-    } catch (e) {
-      setFileError(e);
-    }
+    process.reset();
+    extraction.mutate(input);
+  }
+  function updateDraft(index: number, field: string, value: string) {
+    setDraft(
+      (current) =>
+        current && {
+          ...current,
+          rows: current.rows.map((entry, rowIndex) =>
+            rowIndex === index
+              ? { ...entry, row: { ...entry.row, [field]: value } }
+              : entry,
+          ),
+        },
+    );
+  }
+  function addRow() {
+    const now = new Date();
+    const date = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+    }).format(now);
+    const row = Object.fromEntries(INPUT_HEADERS.map((field) => [field, ""]));
+    row.pr_no =
+      draft?.rows[0]?.row.pr_no ||
+      "PR-MANUAL-" + crypto.randomUUID().slice(0, 12).toUpperCase();
+    row.pr_line = String(
+      1 +
+        Math.max(
+          0,
+          ...(draft?.rows.map((entry) => Number(entry.row.pr_line) || 0) ?? []),
+        ),
+    );
+    row.created_at = date;
+    row.urgency = "Normal";
+    setFile(null);
+    setPreview([]);
+    setFileError(null);
+    process.reset();
+    const entries = [...(draft?.rows ?? []), { row, source: "Manual entry" }];
+    setDraft({
+      ...draft,
+      rows: entries,
+      issues: [],
+      warnings: draft?.warnings ?? [],
+      mode: draft?.mode ?? "manual",
+    });
+    setDraftPage(Math.floor((entries.length - 1) / 20) * 20);
   }
   return (
     <Page
-      eyebrow="BATCH LAB · REPRODUCIBLE PROCESSING"
-      title="Raw lines. Controlled outcomes."
-      lede="Process real CSV data, inspect every issue, replay immutable snapshots and export the authoritative 13-column result."
+      eyebrow="REQUEST STUDIO"
+      title="Review and process request lines"
+      lede="Upload a file or describe several items. Review the extracted rows before creating a processing run."
     >
       <DemoSandbox />
       <div className="batch-upload-layout">
         <section className="surface-dark p-6">
           <label className="field">
-            PR CSV file
+            Request file
             <input
-              aria-label="PR CSV file"
+              aria-label="Request file"
               type="file"
-              accept=".csv,text/csv"
-              onChange={(e) => void load(e.target.files?.[0])}
+              disabled={extraction.isPending || process.isPending}
+              onChange={(e) => load(e.target.files?.[0])}
             />
           </label>
+          <p className="text-sm text-lavender">
+            CSV, TSV, Excel XLSX, JSON, Word DOCX, plain text and text-based
+            PDF. Up to 4 MB.
+          </p>
+          <details
+            className="json-details"
+            open={params.get("method") === "text" || undefined}
+          >
+            <summary>Describe several items</summary>
+            <label className="field mt-3">
+              Item details
+              <textarea
+                rows={4}
+                maxLength={16000}
+                value={narrative}
+                onChange={(e) => setNarrative(e.target.value)}
+                placeholder="Enter one item per line with its quantity, plant and need-by date."
+              />
+            </label>
+            {ai.data?.external_eligible ? (
+              <label className="check-field">
+                <input
+                  type="checkbox"
+                  checked={acknowledged}
+                  onChange={(e) => setAcknowledged(e.target.checked)}
+                />
+                Allow model-assisted extraction for this fictional text.
+              </label>
+            ) : null}
+            <Button
+              disabled={
+                !narrative.trim() || process.isPending || extraction.isPending
+              }
+              busy={extraction.isPending}
+              onClick={() => load(narrative)}
+            >
+              Extract items
+            </Button>
+          </details>
           <label className="field">
             Processing mode
             <select
@@ -175,14 +300,16 @@ export default function BatchLab() {
                 ))}
             </select>
           </label>
-          <Button
-            variant="lime"
-            disabled={!file}
-            busy={process.isPending}
-            onClick={() => process.mutate()}
-          >
-            Process batch
-          </Button>
+          {!draft ? (
+            <Button
+              variant="lime"
+              disabled={!file || extraction.isPending}
+              busy={process.isPending}
+              onClick={() => process.mutate()}
+            >
+              Process batch
+            </Button>
+          ) : null}
           <Button
             className="ml-3"
             onClick={() =>
@@ -196,8 +323,29 @@ export default function BatchLab() {
           >
             Download input template
           </Button>
-          {fileError ? <ErrorBlock error={fileError} /> : null}
-          {process.error ? <ErrorBlock error={process.error} /> : null}
+          {!file && !draft ? (
+            <Button
+              className="ml-3"
+              disabled={extraction.isPending}
+              onClick={addRow}
+            >
+              Enter a row manually
+            </Button>
+          ) : null}
+          {extraction.isPending ? (
+            <p role="status">Extracting request lines…</p>
+          ) : null}
+          {fileError ? (
+            <>
+              <ErrorBlock error={fileError} />
+              <p className="text-sm text-lavender">
+                You can paste the source text above or enter the rows manually.
+              </p>
+            </>
+          ) : null}
+          {!draft && process.error ? (
+            <ErrorBlock error={process.error} />
+          ) : null}
           <Json label="Required input headers" value={INPUT_HEADERS} />
           {preview.length ? (
             <details className="json-details">
@@ -241,6 +389,113 @@ export default function BatchLab() {
           grade="violet"
         />
       </div>
+      {draft ? (
+        <section
+          className="surface-dark space-y-3 p-5"
+          aria-label="Review extracted rows"
+        >
+          <h2 className="font-display text-2xl">
+            Review {draft.rows.length} extracted lines
+          </h2>
+          <p className="text-sm text-lavender">
+            Extraction mode {draft.mode}. Edit any field before processing the
+            batch.
+          </p>
+          {draft.warnings.map((warning) => (
+            <p className="text-sm text-lavender" key={warning}>
+              {warning}
+            </p>
+          ))}
+          {draft.issues.length ? (
+            <details className="json-details">
+              <summary>
+                {draft.issues.length} lines flagged during extraction
+              </summary>
+              {draft.issues.map((issue) => (
+                <p key={issue.line}>
+                  Row {issue.line} · {issue.messages.join(", ")}
+                </p>
+              ))}
+            </details>
+          ) : null}
+          {draft.rows.slice(draftPage, draftPage + 20).map((entry, index) => {
+            const rowIndex = draftPage + index;
+            return (
+              <details
+                key={rowIndex}
+                className="json-details"
+                open={draft.rows.length <= 3 || undefined}
+              >
+                <summary>
+                  Row {rowIndex + 1} ·{" "}
+                  {entry.row.description ||
+                    entry.row.item_code ||
+                    "Item details missing"}{" "}
+                  · {entry.source}
+                </summary>
+                <div className="grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {INPUT_HEADERS.map((field) => (
+                    <label className="field" key={field}>
+                      {field.replace(/_/g, " ")}
+                      <input
+                        value={entry.row[field] ?? ""}
+                        maxLength={2000}
+                        disabled={process.isPending}
+                        onChange={(e) =>
+                          updateDraft(rowIndex, field, e.target.value)
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+                <Button
+                  className="m-3"
+                  disabled={process.isPending || draft.rows.length === 1}
+                  onClick={() => {
+                    setDraft({
+                      ...draft,
+                      issues: [],
+                      rows: draft.rows.filter((_, item) => item !== rowIndex),
+                    });
+                    if (draft.rows.length - 1 <= draftPage)
+                      setDraftPage(Math.max(0, draftPage - 20));
+                  }}
+                >
+                  Remove row {rowIndex + 1}
+                </Button>
+              </details>
+            );
+          })}
+          <div className="toolbar">
+            <Button
+              disabled={!draftPage}
+              onClick={() => setDraftPage(draftPage - 20)}
+            >
+              Previous lines
+            </Button>
+            <Button
+              disabled={draftPage + 20 >= draft.rows.length}
+              onClick={() => setDraftPage(draftPage + 20)}
+            >
+              Next lines
+            </Button>
+            <Button
+              disabled={process.isPending || draft.rows.length >= 2000}
+              onClick={addRow}
+            >
+              Add row
+            </Button>
+            <Button
+              variant="lime"
+              busy={process.isPending}
+              onClick={() => process.mutate()}
+            >
+              Process reviewed lines
+            </Button>
+          </div>
+          {process.error ? <ErrorBlock error={process.error} /> : null}
+        </section>
+      ) : null}
       <RunPicker selection={selection} />
       {existing.error ? (
         <ErrorBlock error={existing.error} />
@@ -249,8 +504,7 @@ export default function BatchLab() {
           <LoadingBlock label="Reading stored run" />
         ) : (
           <p className="surface-dark p-6">
-            No run selected. Upload a PR CSV to process real data, or select a
-            stored run above.
+            No run selected. Process request lines or select a stored run above.
           </p>
         )
       ) : (

@@ -14,6 +14,7 @@ import {
   AIStatusSchema,
   RankingSchema,
   ProcessingResultSchema,
+  IntakeDraftSchema,
 } from "./generated";
 import {
   AuditSchema,
@@ -25,7 +26,7 @@ import {
   RunSummarySchema,
   pageSchema,
 } from "./types";
-import type { PolicyDefinition } from "./generated";
+import type { IntakeProcess, IntakeText, PolicyDefinition } from "./generated";
 let token: string | null = null;
 let demoWorkspace = false;
 export function setDemoWorkspace(value: boolean) {
@@ -169,6 +170,12 @@ export const api = {
       RunResponseSchema,
       form(file, { policy_version: version, policy_mode }),
     ),
+  extractIntake: (file: File) =>
+    call("/api/intake/extract", IntakeDraftSchema, form(file)),
+  draftIntake: (body: IntakeText) =>
+    call("/api/intake/draft-text", IntakeDraftSchema, json(body)),
+  processIntake: (body: IntakeProcess) =>
+    call("/api/intake/process", RunResponseSchema, json(body)),
   replay: (runId: string) =>
     call(
       "/api/runs/" + id(runId) + "/replay",
@@ -190,7 +197,11 @@ export const api = {
   requirements: (filters: Record<string, string | number | undefined> = {}) =>
     call(
       "/api/requirements" + qs({ limit: 25, ...filters }),
-      pageSchema(RequirementResponseSchema),
+      pageSchema(
+        RequirementResponseSchema.and(
+          z.object({ record_id: z.string(), run_id: z.string() }),
+        ),
+      ),
     ),
   requirement: (reqId: string, runId: string) =>
     call(

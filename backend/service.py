@@ -89,7 +89,7 @@ def execute_run(session,rows,explicit,actor,data=None,policy_list=None,policy_mo
     for row in rows:
         key=digest(row)
         if key not in line_ids:
-            session.add(RequisitionLine(id=key,requisition_id=row['pr_no'],payload=row)); line_ids.add(key)
+            session.add(RequisitionLine(id=key,requisition_id=row['pr_no'],source_key=digest([row['pr_no'],row['pr_line']]),payload=row)); line_ids.add(key)
     session.flush()
     for req in result['requirements']:
         key=run_id+':'+req['id']

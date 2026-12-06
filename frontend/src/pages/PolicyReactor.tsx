@@ -328,6 +328,14 @@ export default function PolicyReactor() {
             </label>
           ) : null}
           <Json value={interpretation} label="Interpretation coverage" />
+          {typeof gov.source_filename === "string" ? (
+            <p className="text-sm text-lavender">
+              Attachment {gov.source_filename}
+              {typeof gov.source_format === "string"
+                ? " · " + gov.source_format.toUpperCase()
+                : ""}
+            </p>
+          ) : null}
           <Json value={gov.source_text ?? ""} label="Original source text" />
           <Json value={gov} label="Governance history and diff" />
           {changes.length ? (
@@ -670,11 +678,14 @@ export default function PolicyReactor() {
             Clone selected as draft
           </Button>
           <label className="field">
-            Upload amendment PDF / TXT / JSON
+            Upload amendment document
+            <span className="text-xs text-lavender">
+              Text-based PDF, Word DOCX, plain TXT, or policy JSON.
+            </span>
             <input
               aria-label="Upload amendment"
               type="file"
-              accept=".pdf,.txt,.json"
+              accept=".pdf,.txt,.json,.docx"
               disabled={!admin || !selected || !version || !effective || busy}
               onChange={(e) => {
                 const file = e.target.files?.[0];

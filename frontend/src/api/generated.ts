@@ -1,5 +1,5 @@
 // Generated from root openapi.json; do not edit.
-// sha256: 010e4cf8a6e4b2e5acafab6a2970dbf1d9bf0b220fb8e070a033cc610339b131
+// sha256: f7d4b818e95492535df9b614aa33a2d3343f0272edb9c76bd15f341ed9225a16
 import { z } from "zod";
 export type AIStatus = { "chat_enabled": boolean; "rag_enabled": boolean; "external_eligible": boolean; "provider": (string | null); "model": (string | null); "configuration_status": "configured" | "missing_gemini_api_key" | "local_only"; "requires_fictional_acknowledgement": boolean; "live_data_external_calls": false };
 export type ActionResponse = { "id": string; "run_id": string; "requirements": Array<string>; "recommendations": Array<RequirementResponse>; "actor": string; "approved_at": string; "reason": string; "status": string; [key: string]: unknown };
@@ -12,6 +12,7 @@ export type AuthOptions = { "submission_access": boolean; "registration_enabled"
 export type Body_batch_api_process_batch_post = { "file": string; "policy_version"?: (string | null); "policy_mode"?: "pinned" | "calendar" };
 export type Body_demo_export_api_demo_export_csv_post = { "file"?: (string | null) };
 export type Body_demo_preview_api_demo_preview_post = { "file"?: (string | null) };
+export type Body_extract_intake_api_intake_extract_post = { "file": string };
 export type Body_import_data_api_admin_import_data_post = { "file": string };
 export type Body_upload_amendment_api_policies_upload_amendment_post = { "file": string; "version": string; "effective_date": string; "base_version"?: string };
 export type Body_upload_api_knowledge_documents_post = { "file": string; "metadata": string };
@@ -29,6 +30,11 @@ export type DemoPreviewResponse = { "mode"?: "synthetic_preview"; "persistent"?:
 export type EmbeddingResult = { "embedded_chunks": number; "model": string; "idempotent": boolean };
 export type Evidence = { "facts": { [key: string]: unknown }; "rule_trace": Array<{ [key: string]: unknown }>; "valuation": ValuationEvidence; "contracts": Array<ContractEvidence>; "ranking": Array<Ranking>; "order_reference": string; "selected_contract": (string | null); "group_anchor": { [key: string]: string }; "grouping": string; "matching": Array<{ [key: string]: unknown }>; "po_anchor"?: (string | null); [key: string]: unknown };
 export type HTTPValidationError = { "detail"?: Array<ValidationError> };
+export type IntakeDraft = { "rows": Array<IntakeRow>; "issues": Array<IntakeIssue>; "warnings": Array<string>; "mode": string };
+export type IntakeIssue = { "line": number; "messages": Array<string> };
+export type IntakeProcess = { "rows": Array<{ [key: string]: string }>; "policy_version"?: (string | null); "policy_mode"?: "pinned" | "calendar" };
+export type IntakeRow = { "row": { [key: string]: string }; "source": string };
+export type IntakeText = { "text": string; "request_id": string; "fictional_acknowledged"?: boolean };
 export type InvestigationBrief = { "verified_at"?: (string | null); "route": string; "policy": string; "effective_date": string; "valuation": string; "options": Array<InvestigationOption>; "findings": Array<InvestigationFinding>; "issues": Array<InvestigationIssue>; "action": "prepare_review" | "resolve_evidence"; "recommended_option": (string | null); "evidence": { [key: string]: InvestigationSource } };
 export type InvestigationEvidence = { "id": string; "title": string; "kind": string; "source_id": string; "clause": (string | null); "effective_date": (string | null); "content_hash": string; "value": unknown };
 export type InvestigationFinding = { "text": string; "evidence": Array<string> };
@@ -89,6 +95,7 @@ export const AuthOptionsSchema: z.ZodType<AuthOptions> = z.object({"submission_a
 export const Body_batch_api_process_batch_postSchema: z.ZodType<Body_batch_api_process_batch_post> = z.object({"file": z.string(), "policy_version": z.union([z.string(), z.null()]).optional(), "policy_mode": z.enum(["pinned", "calendar"]).optional()});
 export const Body_demo_export_api_demo_export_csv_postSchema: z.ZodType<Body_demo_export_api_demo_export_csv_post> = z.object({"file": z.union([z.string(), z.null()]).optional()});
 export const Body_demo_preview_api_demo_preview_postSchema: z.ZodType<Body_demo_preview_api_demo_preview_post> = z.object({"file": z.union([z.string(), z.null()]).optional()});
+export const Body_extract_intake_api_intake_extract_postSchema: z.ZodType<Body_extract_intake_api_intake_extract_post> = z.object({"file": z.string()});
 export const Body_import_data_api_admin_import_data_postSchema: z.ZodType<Body_import_data_api_admin_import_data_post> = z.object({"file": z.string()});
 export const Body_upload_amendment_api_policies_upload_amendment_postSchema: z.ZodType<Body_upload_amendment_api_policies_upload_amendment_post> = z.object({"file": z.string(), "version": z.string(), "effective_date": z.string(), "base_version": z.string().optional()});
 export const Body_upload_api_knowledge_documents_postSchema: z.ZodType<Body_upload_api_knowledge_documents_post> = z.object({"file": z.string(), "metadata": z.string()});
@@ -106,6 +113,11 @@ export const DemoPreviewResponseSchema: z.ZodType<DemoPreviewResponse> = z.objec
 export const EmbeddingResultSchema: z.ZodType<EmbeddingResult> = z.object({"embedded_chunks": z.number().int(), "model": z.string(), "idempotent": z.boolean()}).strict();
 export const EvidenceSchema: z.ZodType<Evidence> = z.object({"facts": z.record(z.string(),z.unknown()), "rule_trace": z.array(z.record(z.string(),z.unknown())), "valuation": z.lazy(() => ValuationEvidenceSchema), "contracts": z.array(z.lazy(() => ContractEvidenceSchema)), "ranking": z.array(z.lazy(() => RankingSchema)), "order_reference": z.string(), "selected_contract": z.union([z.string(), z.null()]), "group_anchor": z.record(z.string(),z.string()), "grouping": z.string(), "matching": z.array(z.record(z.string(),z.unknown())), "po_anchor": z.union([z.string(), z.null()]).optional()}).passthrough();
 export const HTTPValidationErrorSchema: z.ZodType<HTTPValidationError> = z.object({"detail": z.array(z.lazy(() => ValidationErrorSchema)).optional()});
+export const IntakeDraftSchema: z.ZodType<IntakeDraft> = z.object({"rows": z.array(z.lazy(() => IntakeRowSchema)), "issues": z.array(z.lazy(() => IntakeIssueSchema)), "warnings": z.array(z.string()), "mode": z.string()}).strict();
+export const IntakeIssueSchema: z.ZodType<IntakeIssue> = z.object({"line": z.number().int(), "messages": z.array(z.string())}).strict();
+export const IntakeProcessSchema: z.ZodType<IntakeProcess> = z.object({"rows": z.array(z.record(z.string(),z.string())), "policy_version": z.union([z.string().max(60), z.null()]).optional(), "policy_mode": z.enum(["pinned", "calendar"]).optional()}).strict();
+export const IntakeRowSchema: z.ZodType<IntakeRow> = z.object({"row": z.record(z.string(),z.string()), "source": z.string()}).strict();
+export const IntakeTextSchema: z.ZodType<IntakeText> = z.object({"text": z.string().min(1).max(16000), "request_id": z.string().min(1).max(100), "fictional_acknowledged": z.boolean().optional()}).strict();
 export const InvestigationBriefSchema: z.ZodType<InvestigationBrief> = z.object({"verified_at": z.union([z.string(), z.null()]).optional(), "route": z.string(), "policy": z.string(), "effective_date": z.string(), "valuation": z.string(), "options": z.array(z.lazy(() => InvestigationOptionSchema)), "findings": z.array(z.lazy(() => InvestigationFindingSchema)), "issues": z.array(z.lazy(() => InvestigationIssueSchema)), "action": z.enum(["prepare_review", "resolve_evidence"]), "recommended_option": z.union([z.string(), z.null()]), "evidence": z.record(z.string(),z.lazy(() => InvestigationSourceSchema))});
 export const InvestigationEvidenceSchema: z.ZodType<InvestigationEvidence> = z.object({"id": z.string(), "title": z.string(), "kind": z.string(), "source_id": z.string(), "clause": z.union([z.string(), z.null()]), "effective_date": z.union([z.string(), z.null()]), "content_hash": z.string(), "value": z.unknown()});
 export const InvestigationFindingSchema: z.ZodType<InvestigationFinding> = z.object({"text": z.string(), "evidence": z.array(z.string())});

@@ -35,13 +35,16 @@ test("blind rehearsal uploads, reconciles, activates and exports the same batch 
     "SYNTH-C,1,2026-11-01 10:10,Synthetic user,Testing,P-A,ITM-9002,Hose,4,MTR,,2026-11-20,Normal\n";
   await fs.writeFile(path.join(folder, "input.csv"), csv);
   async function go(label: string) {
-    await page.getByRole("link", { name: label, exact: true }).click();
+    await page.getByRole("link", { name: label === "Batch Lab" ? "Request Studio" : label, exact: true }).click();
+    if (label === "Batch Lab") {
+      await page.getByRole("link", { name: "Files and multiple items", exact: true }).click();
+    }
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }
   async function process(version: string) {
     await go("Batch Lab");
     await page
-      .getByLabel("PR CSV file", { exact: true })
+      .getByLabel("Request file", { exact: true })
       .setInputFiles({
         name: "synthetic-blind.csv",
         mimeType: "text/csv",

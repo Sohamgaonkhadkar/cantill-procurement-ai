@@ -17,7 +17,6 @@ import {
   FileSearch,
   Handshake,
   Inbox,
-  Layers,
   LayoutGrid,
   Menu,
   MessageSquarePlus,
@@ -86,7 +85,6 @@ export const NAV: NavItem[] = [
     icon: ScanLine,
     theme: "decision-xray",
   },
-  { to: "/batch-lab", label: "Batch Lab", icon: Layers, theme: "batch-lab" },
   {
     to: "/policy-reactor",
     label: "Policy Reactor",
@@ -440,7 +438,7 @@ function CommandPalette({
         id: "process-batch",
         label: "Process a CSV batch",
         hint: "Batch Lab",
-        run: () => navigate("/batch-lab"),
+        run: () => navigate("/request-studio?view=upload"),
       },
       {
         id: "simulate",

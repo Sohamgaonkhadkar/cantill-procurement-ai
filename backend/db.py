@@ -77,6 +77,7 @@ class RequisitionLine(Base):
     __tablename__='pr_lines'
     id:Mapped[str]=mapped_column(String,primary_key=True)
     requisition_id:Mapped[str]=mapped_column(ForeignKey('purchase_requisitions.id'),index=True)
+    source_key:Mapped[str|None]=mapped_column(String,index=True,nullable=True)
     payload:Mapped[dict]=mapped_column(JSON)
 class RequirementRecord(Base):
     __tablename__='run_requirements'

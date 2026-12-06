@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel,Field,ConfigDict
 from sqlalchemy import select,text,func,or_
 from sqlalchemy.exc import IntegrityError,SQLAlchemyError
-from . import db
+from . import db,intake
 from .db import Policy,Run,Dataset,Contract,ContractLine,ContractProposal,RequirementRecord,PurchaseOrder,SourcingRequest,ContractLedger,Commitment,Override,Audit,Chat
 from .db import User,PolicyApproval,PurchaseOrderLine,ChatMessage,AuthSession
 from .domain import Data,read_csv,csv_bytes,INPUT_COLUMNS,digest,number,money,rate_text
@@ -126,6 +126,30 @@ class Simulation(Body):
     policy_mode:Literal['pinned','calendar']='pinned'
 class OverrideBody(Note):
     route:Literal['RFQ','RFP','CAPEX_SOURCING','NEW_ITEM_SOURCING']
+class IntakeText(Body):
+    text:str=Field(min_length=1,max_length=16000)
+    request_id:str=Field(min_length=1,max_length=100)
+    fictional_acknowledged:bool=False
+
+class IntakeProcess(Body):
+    rows:list[dict[str,str]]=Field(min_length=1,max_length=intake.MAX_ROWS)
+    policy_version:str|None=Field(default=None,max_length=60)
+    policy_mode:Literal['pinned','calendar']='calendar'
+
+class IntakeRow(Body):
+    row:dict[str,str]
+    source:str
+
+class IntakeIssue(Body):
+    line:int
+    messages:list[str]
+
+class IntakeDraft(Body):
+    rows:list[IntakeRow]
+    issues:list[IntakeIssue]
+    warnings:list[str]
+    mode:str
+
 class ChatBody(Body):
     session_id:str|None=None
     message:str=Field(min_length=1,max_length=4000)
@@ -276,6 +300,54 @@ async def batch(file:UploadFile=File(...),policy_version:str|None=Form(None),pol
         with Session.begin() as s:return execute_run(s,rows,policy_version or None,actor,policy_mode=policy_mode)
     return await run_in_threadpool(execute)
 
+@app.post('/api/intake/extract',tags=['Request Studio'],response_model=IntakeDraft)
+async def extract_intake(file:UploadFile=File(...),actor=Depends(user)):
+    await run_in_threadpool(consume_rate_limit,actor,'intake.extract',30)
+    raw=await file.read(intake.MAX_UPLOAD+1)
+    if len(raw)>intake.MAX_UPLOAD:
+        raise HTTPException(413,'Maximum intake file size is 4 MB')
+    def preview():
+        with Session() as s:
+            data=current_data(s)
+        records,warnings,mode=intake.extract_file(raw,file.filename or 'Upload',data)
+        if isolated_demo():
+            assert_demo_text(' '.join(str(record) for record,_ in records))
+        generated=intake.generated_id(hashlib.sha256(raw).hexdigest(),actor)
+        return {**intake.drafts(records,warnings,data,actor,generated=generated),'mode':mode}
+    return await run_in_threadpool(preview)
+
+@app.post('/api/intake/draft-text',tags=['Request Studio'],response_model=IntakeDraft)
+def draft_intake_text(body:IntakeText,actor=Depends(user)):
+    consume_rate_limit(actor,'intake.text',60)
+    if isolated_demo():assert_demo_text(body.text)
+    with Session() as s:
+        data=current_data(s)
+    records,warnings,mode=intake.narrative_records(body.text,data,Session,actor,body.fictional_acknowledged)
+    generated=intake.generated_id(body.text,actor,body.request_id)
+    return {**intake.drafts(records,warnings,data,actor,generated=generated,today=business_today()),'mode':mode}
+
+@app.post('/api/intake/process',tags=['Request Studio'],response_model=RunResponse)
+def process_intake(body:IntakeProcess,actor=Depends(user)):
+    consume_rate_limit(actor,'batch',60)
+    if any(set(row)!=set(INPUT_COLUMNS) for row in body.rows):
+        raise ValueError('Every reviewed row must use the canonical request columns')
+    rows=[{field:value.strip() for field,value in row.items()} for row in body.rows]
+    if isolated_demo():assert_demo_rows(rows)
+    for row in rows:
+        if role_of(actor)=='requester' or not row['requester']:
+            row['requester']=str(actor)
+    with Session.begin() as s:
+        data=current_data(s)
+        issues=intake.errors(rows,data)
+        if issues:
+            first=issues[0]
+            raise ValueError(f"Row {first['line']}: {'; '.join(first['messages'])}")
+        run=execute_run(s,rows,body.policy_version,actor,data=data,policy_mode=body.policy_mode)
+        if run['issues']:
+            raise ValueError(f"Review {run['issues'][0]['pr_no']}: {'; '.join(run['issues'][0]['errors'])}")
+        return run
+
+
 async def demo_result(file):
     from .demo import dataset,batch as example_batch
     rows=read_csv(await content(file,{'.csv'}),INPUT_COLUMNS) if file is not None else example_batch()
@@ -322,15 +394,27 @@ def compare(run_id:str,other_id:str,actor=Depends(user)):
     with Session() as s: return comparison(accessible_run(s,run_id,actor).payload,accessible_run(s,other_id,actor).payload)
 
 @app.get('/api/requirements',tags=['Buyer Inbox'],response_model=Page)
-def requirements(run_id:str|None=None,route:str|None=None,status:str|None=None,search:str=Query('',max_length=200),offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),actor=Depends(user)):
+def requirements(run_id:str|None=None,route:str|None=None,status:str|None=None,search:str=Query('',max_length=200),offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),order:Literal['oldest','newest','due']='oldest',actor=Depends(user)):
     with Session() as s:
         stmt=select(RequirementRecord)
         if role_of(actor)=='requester': stmt=stmt.where(RequirementRecord.run_id.in_(run_query(actor).with_only_columns(Run.id)))
         if run_id: stmt=stmt.where(RequirementRecord.run_id==run_id)
         if route: stmt=stmt.where(RequirementRecord.payload['route'].as_string()==route)
         if status: stmt=stmt.where(RequirementRecord.payload['approval_status'].as_string()==status)
-        if search: stmt=stmt.where(or_(*[func.lower(RequirementRecord.payload[key].as_string()).contains(search.lower(),autoescape=True) for key in ['description','item_code','plant']]))
-        stmt=stmt.order_by(RequirementRecord.payload['created_at'].as_string(),RequirementRecord.id)
+        if status=='pending' and not run_id:
+            already_actioned=select(db.Membership.id).join(db.RequisitionLine,db.RequisitionLine.id==db.Membership.pr_line_id).join(
+                Commitment,Commitment.id==db.RequisitionLine.source_key
+            ).where(db.Membership.requirement_id==RequirementRecord.id).exists()
+            stmt=stmt.where(~already_actioned)
+        if search:
+            fields=[RequirementRecord.payload[key].as_string() for key in ['description','item_code','plant','lines']]
+            stmt=stmt.where(or_(*[func.lower(field).contains(search.lower(),autoescape=True) for field in fields]))
+        if order=='newest':
+            stmt=stmt.join(Run,Run.id==RequirementRecord.run_id).order_by(Run.created_at.desc(),RequirementRecord.id.desc())
+        elif order=='due':
+            stmt=stmt.order_by(RequirementRecord.payload['need_by_date'].as_string(),RequirementRecord.id)
+        else:
+            stmt=stmt.order_by(RequirementRecord.payload['created_at'].as_string(),RequirementRecord.id)
         return database_page(s,stmt,offset,limit,lambda r:dict(r.payload,record_id=r.id,run_id=r.run_id))
 @app.get('/api/requirements/{requirement_id}',tags=['Decision Trace'],response_model=RequirementResponse)
 def requirement_detail(requirement_id:str,run_id:str,actor=Depends(user)):
@@ -393,18 +477,29 @@ def edit_policy(policy_id:str,body:PolicyBody,actor=Depends(user)):
 @app.post('/api/policies/upload-amendment',tags=['Policy Studio'],response_model=PolicyResponse)
 async def upload_amendment(file:UploadFile=File(...),version:str=Form(...),effective_date:str=Form(...),base_version:str=Form('5.0'),actor=Depends(user)):
     consume_rate_limit(actor,'policy-upload',20)
-    require(actor,'admin'); raw=await content(file,{'.pdf','.txt','.json'})
-    text_source=pdf_text(raw) if file.filename.lower().endswith('.pdf') else raw.decode('utf-8-sig')
+    require(actor,'admin')
+    raw=await content(file,{'.pdf','.txt','.json','.docx'})
+    suffix=Path(file.filename or '').suffix.lower()
+    reader={'.pdf':pdf_text,'.docx':intake.docx_text}.get(suffix,intake.plain_text)
+    text_source=await run_in_threadpool(reader,raw)
+    if not text_source.strip():
+        raise ValueError('The amendment has no readable text. Upload a text-based document or paste the amendment.')
+    if len(text_source)>250_000:
+        raise ValueError('Amendment text exceeds 250,000 characters')
     if isolated_demo():assert_demo_text(text_source)
     with Session.begin() as s:
         base=deepcopy(get(s,Policy,base_version).payload); base.pop('governance',None)
-        if file.filename.lower().endswith('.json'):
-            p=json.loads(text_source); p['version']=version; p['effective_date']=effective_date
+        if suffix=='.json':
+            p=json.loads(text_source)
+            if not isinstance(p,dict):
+                raise ValueError('Policy JSON must be an object containing parameters and rules')
+            p['version']=version; p['effective_date']=effective_date
             interpreted={'policy':p,'detected_changes':['Structured policy document loaded'],'unresolved_clauses':[],'complete':True}
         else: interpreted=interpret(base,text_source,version,effective_date,current_data(s)); p=interpreted['policy']
         result=new_policy(s,PolicyBody(policy=p,source_text=text_source,base_version=base_version),actor,interpreted)
         record=s.get(Policy,version)
-        record.payload={**record.payload,'governance':{**record.payload['governance'],'source_bytes_hash':hashlib.sha256(raw).hexdigest(),'source_bytes_hash_type':'sha256-upload-bytes'}}
+        record.payload={**record.payload,'governance':{**record.payload['governance'],'source_bytes_hash':hashlib.sha256(raw).hexdigest(),'source_bytes_hash_type':'sha256-upload-bytes','source_filename':Path(file.filename or 'Amendment').name[:180],
+                        'source_format':suffix.removeprefix('.')}}
         result={**result,'governance':record.payload['governance']}
         return {**result,'interpretation':{k:v for k,v in interpreted.items() if k!='policy'}|{'requires_manual_review':True,'warning':'Review scope, operators and priority. Unresolved clauses require explicit manual verification; PDF signatures are not cryptographically verified.'}}
 @app.post('/api/policies/{policy_id}/review',tags=['Policy Studio'],response_model=PolicyResponse)

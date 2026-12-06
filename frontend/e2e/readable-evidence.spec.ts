@@ -10,10 +10,11 @@ test("decision evidence presents labeled fields and keeps exact JSON optional", 
   await page.getByLabel("Role", { exact: true }).selectOption("admin");
   await page.getByLabel("Password", { exact: true }).fill("corvo-demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("link", { name: "Batch Lab", exact: true }).click();
+  await page.getByRole("link", { name: "Request Studio", exact: true }).click();
+  await page.getByRole("link", { name: "Files and multiple items", exact: true }).click();
   const csv =
     "pr_no,pr_line,created_at,requester,department,plant,item_code,description,quantity,uom,estimated_unit_price,need_by_date,urgency\nREADABLE-1,1,2026-11-17 10:00,Fictional user,Testing,P-A,ITM-9001,Bearing,1,NOS,,2026-12-01,Normal\n";
-  await page.getByLabel("PR CSV file", { exact: true }).setInputFiles({
+  await page.getByLabel("Request file", { exact: true }).setInputFiles({
     name: "fictional.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),

@@ -12,7 +12,7 @@ import {
 import { ErrorBlock, LoadingBlock } from "@/components/ui";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
 export default function BuyerInbox() {
-  const selection = useRunSelection();
+  const selection = useRunSelection(true);
   const [paging, setPaging] = useState({ runId: "", offset: 0 });
   const offset = paging.runId === selection.runId ? paging.offset : 0;
   const setOffset = (value: number) =>
@@ -21,25 +21,29 @@ export default function BuyerInbox() {
   const [route, setRoute] = useState("");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("");
+  const [order, setOrder] = useState("due");
   const rows = useRequests({
     run_id: selection.runId || undefined,
     status,
     route,
     search,
     offset,
+    order,
   });
   const pick =
-    rows.data?.items.find((x) => x.id === selected) ?? rows.data?.items[0];
+    rows.data?.items.find((x) => x.record_id === selected) ??
+    rows.data?.items[0];
+  const reviewRun = pick?.run_id ?? selection.runId;
   const detail = useQuery({
-    queryKey: ["requirement", selection.runId, pick?.id],
-    queryFn: () => api.requirement(pick!.id, selection.runId),
-    enabled: !!pick && !!selection.runId,
+    queryKey: ["requirement", reviewRun, pick?.id],
+    queryFn: () => api.requirement(pick!.id, reviewRun),
+    enabled: Boolean(pick && reviewRun),
   });
   return (
     <Page
       eyebrow="BUYER INBOX · WORK LEDGER"
-      title="Decide, then move on."
-      lede="Review one processing run at a time. Recommendations are separate from committed purchasing actions."
+      title="Buyer Inbox"
+      lede="Review pending requirements across processing runs or narrow the queue to a specific run."
     >
       <RunPicker selection={selection} />
       <div className="toolbar">
@@ -75,7 +79,21 @@ export default function BuyerInbox() {
           </select>
         </label>
         <label className="field">
-          Search items / plant
+          Sort requirements
+          <select
+            value={order}
+            onChange={(event) => {
+              setOrder(event.target.value);
+              setOffset(0);
+            }}
+          >
+            <option value="due">Due date</option>
+            <option value="oldest">Oldest first</option>
+            <option value="newest">Newest run first</option>
+          </select>
+        </label>
+        <label className="field">
+          Search item, plant, requester or PR number
           <input
             value={search}
             maxLength={200}
@@ -107,12 +125,12 @@ export default function BuyerInbox() {
             Inspect requirement
             <select
               aria-label="Inspect requirement"
-              value={pick?.id ?? ""}
+              value={pick?.record_id ?? ""}
               onChange={(e) => setSelected(e.target.value)}
             >
               {rows.data?.items.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.item_code} · {r.id}
+                <option key={r.record_id} value={r.record_id}>
+                  {r.item_code} · {r.lines[0]?.pr_no ?? r.id} · {r.run_id}
                 </option>
               ))}
             </select>
@@ -121,9 +139,9 @@ export default function BuyerInbox() {
             <ErrorBlock error={detail.error} />
           ) : detail.data ? (
             <ApprovalPanel
-              key={selection.runId + detail.data.id}
+              key={reviewRun + detail.data.id}
               requirement={detail.data}
-              runId={selection.runId}
+              runId={reviewRun}
             />
           ) : null}
         </aside>
