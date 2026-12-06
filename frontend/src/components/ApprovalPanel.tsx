@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type RequirementResponse } from "@/api";
@@ -41,6 +42,9 @@ export function ApprovalPanel({
   const scope = r.po_id
     ? run.data?.orders.find((o) => o.id === r.po_id)?.requirements
     : [r.id];
+  const portfolioLine = r.lines.find((line) =>
+    /^PORT-PR-[a-f0-9]{32}$/.test(line.pr_no),
+  );
   const votes = r.approval_votes ?? [];
   const required = r.required_approvals ?? 1;
   const alreadyVoted = votes.some((vote) => vote.actor === identity?.id);
@@ -100,28 +104,39 @@ export function ApprovalPanel({
       >
         Approve recommendation
       </Button>
-      <div className="border-t border-lavender/20 pt-4">
-        <label className="field">
-          Override to sourcing
-          <select
-            aria-label="Override to sourcing"
-            value={route}
-            onChange={(e) => setRoute(e.target.value)}
-          >
-            {["RFQ", "RFP", "CAPEX_SOURCING", "NEW_ITEM_SOURCING"].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
-        <Button
-          variant="danger"
-          disabled={reason.trim().length < 5 || !ack || required > 1}
-          busy={action.isPending}
-          onClick={() => action.mutate("override")}
+      {portfolioLine ? (
+        <Link
+          className="block text-sm text-mint underline"
+          to={`/investigations?case=${portfolioLine.pr_no.slice(8)}`}
         >
-          Override to sourcing
-        </Button>
-      </div>
+          Return to the investigation brief
+        </Link>
+      ) : (
+        <div className="border-t border-lavender/20 pt-4">
+          <label className="field">
+            Override to sourcing
+            <select
+              aria-label="Override to sourcing"
+              value={route}
+              onChange={(e) => setRoute(e.target.value)}
+            >
+              {["RFQ", "RFP", "CAPEX_SOURCING", "NEW_ITEM_SOURCING"].map(
+                (x) => (
+                  <option key={x}>{x}</option>
+                ),
+              )}
+            </select>
+          </label>
+          <Button
+            variant="danger"
+            disabled={reason.trim().length < 5 || !ack || required > 1}
+            busy={action.isPending}
+            onClick={() => action.mutate("override")}
+          >
+            Override to sourcing
+          </Button>
+        </div>
+      )}
       {action.error ? <ErrorBlock error={action.error} /> : null}
       {action.data ? (
         <p role="status" className="text-mint">

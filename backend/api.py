@@ -26,6 +26,8 @@ from .service import current_data,execute_run,policies,audit,comparison,save_dat
 from .security import authenticate,user,require,require_owner,DEMO,configure_sessions,role_of,hash_password,submission_access,registration_enabled,SUBMISSION_PASSWORDS,ROLES
 from .suppliers import preferred
 from .amendments import policy_diff as field_diff
+from .investigations.routes import install as install_investigations
+from .investigations.workflow import check_approval as check_investigation_approval
 from .language import interpret
 from .chat import parse_message
 from .workspace import workspace_mode,isolated_demo,WrongWorkspaceError,assert_demo_rows,assert_demo_text
@@ -558,6 +560,7 @@ def commit_requirement(s,run_id,requirement_id,actor,reason):
     r=get(s,RequirementRecord,run_id+':'+requirement_id,lock=True)
     if r.payload['approval_status']!='pending': raise HTTPException(409,'Requirement already actioned')
     target=r.payload
+    check_investigation_approval(s,actor,run_id,requirement_id,target=target)
     if target['route']=='NOT_PROCESSED': raise HTTPException(409,'Invalid requirement cannot be approved')
     ensure_current_policy(s,target,policy_snapshot)
     required=target.get('required_approvals',1)
@@ -580,7 +583,9 @@ def commit_requirement(s,run_id,requirement_id,actor,reason):
         raise HTTPException(409,'A PR line has already been approved in another run')
     for record in records:
         rec=record.payload
-        ensure_current_policy(s,rec,policy_snapshot)
+        current_policy=ensure_current_policy(s,rec,policy_snapshot)
+        if record.id!=r.id:
+            check_investigation_approval(s,actor,run_id,record.group_id,target=rec)
         for line in rec['lines']:
             key=digest([line['pr_no'],line['pr_line']])
             s.add(Commitment(id=key,action_id=action_id))
@@ -591,6 +596,10 @@ def commit_requirement(s,run_id,requirement_id,actor,reason):
             if c['supplier_id']!=rec['supplier_id'] or not c['start_date']<=rec['created_at'][:10]<=c['end_date']:
                 raise HTTPException(409,'Contract supplier or validity changed; reprocess batch')
             actual=next((l for l in c['lines'] if l['item_code']==rec['item_code']),None)
+            if current_policy['parameters'].get('contract_requires_delivery_within_validity',False) and any(
+                not c['start_date']<=line['need_by_date']<=c['end_date'] for line in rec['lines']
+            ):
+                raise HTTPException(409,'Contract no longer covers requested delivery; reprocess batch')
             if not actual or number(actual['rate'])!=number(rec['unit_price']): raise HTTPException(409,'Contract rate changed; reprocess batch')
             amount=number(rec['quantity'])*number(actual['rate'])
             if amount>remaining[cid]: raise HTTPException(409,'Contract headroom changed; reprocess batch')
@@ -610,6 +619,7 @@ def ensure_current_policy(s,requirement,policy_snapshot=None):
     except ValueError: raise HTTPException(409,'No active effective policy is available; reprocess after policy review')
     if current['version']!=requirement['policy_version']:
         raise HTTPException(409,'A newer effective policy applies; reprocess before recording a purchasing action')
+    return current
 
 @app.post('/api/requirements/{requirement_id}/approve',tags=['Buyer Inbox'],response_model=ActionResponse)
 def approve_requirement(requirement_id:str,body:Note,run_id:str,actor=Depends(user)):
@@ -624,6 +634,7 @@ def override_requirement(requirement_id:str,body:OverrideBody,run_id:str,actor=D
         r=get(s,RequirementRecord,run_id+':'+requirement_id,lock=True)
         if r.payload['approval_status']!='pending': raise HTTPException(409,'Requirement already actioned')
         ensure_current_policy(s,r.payload)
+        check_investigation_approval(s,actor,run_id,requirement_id,override=True,target=r.payload)
         if r.payload.get('required_approvals',1)>1: raise HTTPException(409,'This requirement needs distinct sourcing approvals; an override cannot bypass that control')
         original=deepcopy(r.payload); oid='OVR-'+uuid4().hex
         for line in original['lines']:
@@ -708,6 +719,7 @@ def chat_session(session_id:str,actor=Depends(user)):
 
 from .ai.routes import install as install_knowledge_routes
 install_knowledge_routes(app,lambda:Session,mutation_lock)
+install_investigations(app,lambda:Session,mutation_lock)
 
 @app.get('/',include_in_schema=False)
 def index():

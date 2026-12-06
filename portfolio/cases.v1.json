@@ -1,0 +1,16 @@
+{
+  "version": "investigation-eval-v1",
+  "cases": [
+    {"scenario":"pump","split":"development","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.2#5.6","portfolio:contract:PORT-INCUMBENT#D-2","portfolio:quote:HARBOR#Q1"],"checks":{"clarified":true,"blocked_offer":true,"delivery_expiry":true,"ceiling":true}},
+    {"scenario":"before-boundary","split":"development","route":"RFQ","policy":"PORT-2027.1","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.1#5.5","portfolio:quote:HARBOR#Q1"]},
+    {"scenario":"on-boundary","split":"development","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.2#5.6","portfolio:quote:HARBOR#Q1"]},
+    {"scenario":"headroom","split":"development","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["portfolio:contract:PORT-CEILING#D-2","policy:PORT-2027.2#5.6"],"checks":{"ceiling":true}},
+    {"scenario":"provider-down","split":"development","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.2#5.6","portfolio:quote:HARBOR#Q1"],"checks":{"fallback":true}},
+    {"scenario":"expired","split":"holdout","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["portfolio:contract:PORT-INCUMBENT#D-2","policy:PORT-2027.2#5.6"],"checks":{"expired_at_request":true}},
+    {"scenario":"stainless","split":"holdout","route":"CONTRACT_PO","policy":"PORT-2027.2","valuation":"1175000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.2#5.2","portfolio:contract:PORT-STAINLESS#D-2"]},
+    {"scenario":"unauthorized","split":"holdout","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.2#5.6","portfolio:quote:HARBOR#Q1"],"checks":{"blocked_offer":true}},
+    {"scenario":"interrupted","split":"holdout","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":"PORT-HARBOR","required_sources":["policy:PORT-2027.2#5.6","portfolio:quote:HARBOR#Q1"],"checks":{"resumed":true}},
+    {"scenario":"conflicting","split":"holdout","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":null,"abstention":"quote_conflict","required_sources":["policy:PORT-2027.2#5.6","portfolio:quote:HARBOR-CONFLICT#Q1","portfolio:quote:HARBOR#Q1"]},
+    {"scenario":"unanswered","split":"holdout","route":"RFP","policy":"PORT-2027.2","valuation":"900000","supplier":null,"abstention":"insufficient_evidence","required_sources":["policy:PORT-2027.2#5.6"]}
+  ]
+}

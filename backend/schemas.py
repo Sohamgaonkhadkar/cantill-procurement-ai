@@ -14,6 +14,7 @@ class PolicyParameters(Schema):
     weights:dict[str,int|float]
     recency_days:list[int]
     frequency_cap:int
+    contract_requires_delivery_within_validity:bool=False
     excluded_supplier_ids:list[str]=Field(default_factory=list)
     contract_excluded_supplier_ids:list[str]=Field(default_factory=list)
     additional_sourcing_approvals:dict[str,int]=Field(default_factory=dict)

@@ -76,6 +76,8 @@ def _validate_policy(policy):
         values=p.get(key,[])
         if not isinstance(values,list) or len(values)>1000 or any(not isinstance(v,str) or not v.strip() or len(v)>128 for v in values) or len(values)!=len(set(values)):
             raise ValueError(f'{key} requires unique supplier IDs')
+    if type(p.get('contract_requires_delivery_within_validity', False)) is not bool:
+        raise ValueError('Contract delivery coverage must be boolean')
     approvals=p.get('additional_sourcing_approvals',{})
     if not isinstance(approvals,dict) or any(k not in {'Material','Service','Capex'} or type(v) is not int or not 0<=v<=4 for k,v in approvals.items()):
         raise ValueError('Additional sourcing approvals must be 0–4 per supported item type')

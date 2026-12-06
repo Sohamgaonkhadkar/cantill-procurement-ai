@@ -1,0 +1,17 @@
+{
+  "version": "clause-retrieval-v1",
+  "questions": [
+    {"id":"exact-contract","query":"PORT-CEILING","kind":"contract","date":"2027-09-15","expected":["portfolio:contract:PORT-CEILING#D-2"]},
+    {"id":"rule-exact","query":"Show clause 5.6 for formal sourcing","kind":"policy","date":"2027-09-15","expected":["policy:PORT-2027.2#5.6"]},
+    {"id":"policy-paraphrase","query":"What paperwork goes with an expensive buy?","kind":"policy","date":"2027-09-15","expected":["policy:PORT-2027.2#5.6"]},
+    {"id":"wall-before","query":"What are the conditions for competitive quotation below the threshold?","kind":"policy","date":"2027-09-14","expected":["policy:PORT-2027.1#5.5"]},
+    {"id":"wall-on","query":"What are the conditions for competitive quotation below the threshold?","kind":"policy","date":"2027-09-15","expected":["policy:PORT-2027.2#5.5"]},
+    {"id":"superseded","query":"PORT-2027-WITHDRAWN","kind":"policy","date":"2027-09-15","expected":[]},
+    {"id":"contract-paraphrase","query":"When does the incumbent agreement run out?","kind":"contract","date":"2027-09-15","expected":["portfolio:contract:PORT-INCUMBENT#D-2"]},
+    {"id":"expired-current","query":"PORT-INCUMBENT","kind":"contract","date":"2027-09-21","expected":[]},
+    {"id":"conflicting","query":"Indicative offer for 500 cast iron CP-500 pumps with confirmed arrival for Harbor","kind":"portfolio_quote","date":"2027-09-15","expected":["portfolio:quote:HARBOR#Q1","portfolio:quote:HARBOR-CONFLICT#Q1"]},
+    {"id":"owner-only","query":"portfolio:quote:PRIVATE-DO-NOT-DISCLOSE","kind":"portfolio_quote","date":"2027-09-15","expected":[]},
+    {"id":"no-answer","query":"Astronaut warranty for lithium satellites","kind":"contract","date":"2027-09-15","expected":[]},
+    {"id":"distractor","query":"Which microwave oven is financed at a formal sourcing price?","kind":"policy","date":"2027-09-15","expected":[]}
+  ]
+}

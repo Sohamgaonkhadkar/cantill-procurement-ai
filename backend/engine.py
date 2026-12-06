@@ -71,6 +71,10 @@ def contract_candidates(data,g,allocated):
             if not eligible(data,c['supplier_id'],g.policy): reason='Supplier not Active or excluded by policy'
             elif c['supplier_id'] in g.policy['parameters'].get('contract_excluded_supplier_ids',[]): reason='Contract supplier excluded by policy'
             elif not c['start_date']<=g.date.isoformat()<=c['end_date']: reason='Outside inclusive validity'
+            elif g.policy['parameters'].get('contract_requires_delivery_within_validity', False) and any(
+                not c['start_date'] <= line.need.isoformat() <= c['end_date'] for line in g.lines
+            ):
+                reason='Contract does not cover requested delivery date'
             rate=number(l['rate']); remaining=number(c['value_cap'])-number(c['consumed_value'])-allocated.get(c['contract_id'],D(0))
             applicable=reason is None
             if not reason and g.quantity*rate>remaining: reason='Insufficient remaining ceiling'

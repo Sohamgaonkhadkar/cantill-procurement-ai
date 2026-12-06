@@ -2,11 +2,16 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Intro } from "@/components/Intro";
 import { Shell } from "@/components/Shell";
-import { INTRO_KEY, prefersReducedMotion } from "@/lib/config";
+import {
+  INTRO_KEY,
+  PORTFOLIO_INVESTIGATIONS,
+  prefersReducedMotion,
+} from "@/lib/config";
 import { useAuth, Login } from "./auth";
 import type { ReactNode } from "react";
 const Overview = lazy(() => import("@/pages/Overview"));
 const RequestStudio = lazy(() => import("@/pages/RequestStudio"));
+const Investigations = lazy(() => import("@/pages/Investigations"));
 const BuyerInbox = lazy(() => import("@/pages/BuyerInbox"));
 const DecisionXray = lazy(() => import("@/pages/DecisionXray"));
 const BatchLab = lazy(() => import("@/pages/BatchLab"));
@@ -65,6 +70,16 @@ export default function App() {
           <Route element={<Shell />}>
             <Route index element={<Overview />} />
             <Route path="request-studio" element={<RequestStudio />} />
+            {PORTFOLIO_INVESTIGATIONS ? (
+              <Route
+                path="investigations"
+                element={
+                  <RoleGate>
+                    <Investigations />
+                  </RoleGate>
+                }
+              />
+            ) : null}
             <Route
               path="inbox"
               element={

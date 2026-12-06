@@ -115,13 +115,16 @@ def _execute(session,actor,name,args):
         return {'contract':{**contract,'remaining_value':str(number(contract['value_cap'])-number(contract['consumed_value'])),'supplier_status':data.suppliers[contract['supplier_id']]['status'],'valid_as_of':contract['start_date']<=day.isoformat()<=contract['end_date']},'as_of_date':day.isoformat()}
     raise ValueError('Unknown read-only tool')
 
-def execute(factory,actor,name,arguments,*,query_embedding=None,embedding_model=None):
+def read_in_session(session,actor,name,arguments,*,query_embedding=None,embedding_model=None):
     if name not in REGISTRY:raise ValueError('Tool is not in the read-only registry')
     raw=json.loads(arguments) if isinstance(arguments,str) else arguments
     args=REGISTRY[name][0].model_validate(raw)
-    with factory.begin() as session:
-        authorize_actor(session,actor)
-        if query_embedding and name in {'search_policy_clauses','search_contracts'}:
-            result=_search(session,actor,name,args,query_embedding,embedding_model)
-        else:result=_execute(session,actor,name,args)
+    authorize_actor(session,actor)
+    if query_embedding and name in {'search_policy_clauses','search_contracts'}:
+        result=_search(session,actor,name,args,query_embedding,embedding_model)
+    else:result=_execute(session,actor,name,args)
     return {'tool':name,'result':result,'source_hash':digest(result)}
+
+def execute(factory,actor,name,arguments,*,query_embedding=None,embedding_model=None):
+    with factory.begin() as session:
+        return read_in_session(session,actor,name,arguments,query_embedding=query_embedding,embedding_model=embedding_model)

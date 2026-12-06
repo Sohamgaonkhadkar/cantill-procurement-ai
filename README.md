@@ -1,3 +1,5 @@
+> This branch adds a local fictional buyer-investigation pilot. Setup, demo and measured evaluation are in the [Corvo 2.0 portfolio guide](portfolio/README.md).
+
 <div align="center">
 
 <img src="docs/assets/corvo-banner.svg" alt="Corvo Procurement OS — Every request. A reasoned decision." width="100%" />

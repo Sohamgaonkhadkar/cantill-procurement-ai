@@ -2,6 +2,8 @@
 
 export const DATA_MODE = "live";
 export const IS_MOCK = false;
+export const PORTFOLIO_INVESTIGATIONS =
+  import.meta.env.VITE_PORTFOLIO_INVESTIGATIONS === "true";
 export const API_BASE_URL = (
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ""
 ).replace(/\/$/, "");

@@ -1,0 +1,105 @@
+# Corvo 2.0 portfolio edition
+
+This local edition starts from main at `e28bf60d17e6992908ea0e855d7013dac68b140a`. The repository's assessment freeze, original checkout, and deployment are outside this branch. The portfolio uses a dedicated database populated with fictional data.
+
+[Measured evaluation and review](EVALUATION.md) · [Investigation cases](cases.v1.json) · [Retrieval labels](retrieval.v1.json)
+
+## Start locally
+
+Use Python 3.12, Node 22.12 or newer, and Docker with access to PostgreSQL 16. Run these commands from the portfolio repository root. Reuse the named container if you already started it in this workspace.
+
+```bash
+docker run -d --name corvo-portfolio-db \
+  -e POSTGRES_USER=corvo -e POSTGRES_PASSWORD=corvo-local \
+  -e POSTGRES_DB=corvo_portfolio -p 127.0.0.1:55432:5432 postgres:16-alpine
+
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+npm --prefix frontend ci
+
+export DATABASE_URL='postgresql+psycopg://corvo:corvo-local@127.0.0.1:55432/corvo_portfolio'
+export CORVO_PORTFOLIO_ENABLED=true
+.venv/bin/python -m portfolio.bootstrap
+VITE_PORTFOLIO_INVESTIGATIONS=true npm --prefix frontend run build
+.venv/bin/python -m uvicorn backend.api:app --host 127.0.0.1 --port 3000
+```
+
+Open `http://127.0.0.1:3000` on the computer running the server. Select **Individual account** and sign in with username `buyer` and the local fictional password `corvo-demo`. The portfolio bootstrap applies Alembic migrations and seeds the database once. Its workspace marker and loopback, database-name, and feature checks keep the feature confined to this local exercise.
+
+## Run the buyer demo
+
+1. Open **Investigations**. Submit the prefilled question or enter a paraphrase about 500 pumps due 30 September 2027. The fictional request is dated 15 September 2027, for Bay Plant at normal urgency.
+2. Answer **Does the service fluid require 316L stainless wetted parts, or is cast iron approved?** Select **Cast iron pump CP-500**.
+3. Select **Gather evidence**, then **Pause investigation**. Reload, sign in again if needed, and reopen the saved case. Select **Resume investigation**, then **Verify and build brief**.
+4. Open **Clause 5.6** and the **Contract record and current ledger availability** evidence for Delta Works. The brief records the verification time. Quote prices, valuation, and contract availability are labeled separately.
+5. Select **Prepare buyer review**, then **Open buyer review**. Decision X-Ray shows the usual Corvo requirement and evidence. A buyer can record a reason, acknowledge the scope, and approve the fictional internal RFP. The approval route reruns evidence freshness and the existing backend commitment checks. If the evidence changed, return to the brief, select **Recheck evidence**, and refresh the case.
+6. Expand **Execution trace** to inspect tool names, timing, checkpoint attempts, provider state, usage and configured cost. Raw prompts and credentials are excluded.
+
+### Expected commercial decision
+
+| Item | Evidence and result |
+|---|---|
+| Applicable amendment | `PORT-2027.2` takes effect on 15 September. The RFP boundary drops from ₹1,000,000 to ₹850,000. The same cast-iron requirement routes to RFQ on 14 September and RFP on the effective date. |
+| Exact valuation | Corvo values the requirement at ₹900,000 using 500 × ₹1,800 from the applicable Delta contract. The contract has ₹750,000 remaining, so the valuation can use its rate while the order fails its ceiling check. |
+| Incumbent contract | North Quay's ₹1,600 rate would extend to ₹800,000. Clause D-2 ends coverage on 20 September, ten days before delivery. |
+| Incumbent quote | North Quay's new indicative rate is ₹2,050 per unit, up from ₹1,800 on its previous PO. The quote extends to ₹1,025,000 and indicates 28 September arrival. |
+| Lowest eligible indicative quote | Harbor quotes ₹1,920 per unit, ₹960,000 total, with 29 September arrival. North Quay remains a sourcing option. |
+| Rejected quotes | Lowbank quotes ₹1,500 per unit, ₹750,000 total, and its supplier master is Blocked. Delta's 2 October arrival misses the need-by date. |
+| Alternative clarification | The 316L choice changes the item and activates the Harbor contract option at ₹2,350 per unit, ₹1,175,000 total, with ₹1,600,000 headroom in the seeded state. |
+
+## Follow a request through the code
+
+1. The React investigation view calls the authenticated API client. FastAPI reuses the bearer session, role guard, actor validation and request throttling. The investigation routes require buyer or admin and scope case access to the owning actor. [Investigation view](../frontend/src/pages/Investigations.tsx) · [API client](../frontend/src/api/investigations.ts) · [Routes](../backend/investigations/routes.py)
+2. The workflow stores the case, actor, request revision, pending clarification, execution trace and raw step results. Each checkpoint uses an optimistic revision and an expiring lease. The state moves from clarification to read, verification, and either a brief or an evidence hold. A pause saves the next checkpoint. Retrying an expired lease fences out the old worker. The standard path uses two checkpoints with at most two specialist tool calls per checkpoint. Ten checkpoint attempts cap work per case. Each step has a 12-second elapsed budget, 20-second lease, and PostgreSQL statement and lock limits. Review and evidence rechecks are explicit, separately throttled operations. [Workflow](../backend/investigations/workflow.py)
+3. The evidence tools run independent reads concurrently. Policy and contract evidence reuses the existing `get_active_policy` registry tool and authorized clause query. Exact joins use the selected policy version and approved workspace-visible documents. Contract terms are read even when the contract expired, with live headroom sourced from the ledger-backed backend record. The sourcing comparison calls the existing engine and supplier-eligibility rules and checks typed quote metadata against the request. Owner-only quote evidence is excluded from case output. [Evidence tools](../backend/investigations/evidence.py)
+4. The verifier reads the authoritative inputs again and compares the result fingerprint to the saved step outputs. It checks the indexed policy definition hash, reconciles signed terms with master records, and links specific claims to clause IDs and computed records. Quote conflicts pause the recommendation. Document instructions remain evidence text. Exact monetary values use Corvo's decimal arithmetic.
+5. Preparing a review makes a normal immutable Corvo run via `execute_run` and writes an investigation-to-run binding. Decision X-Ray calls the existing approval endpoint. For a bound run, the approval guard reauthorizes and verifies the current fingerprint inside the approval transaction. Corvo then rechecks policy, supplier, contract schedule and headroom before the human action is recorded. The guard also prevents a batch copy of a known case line from skipping its evidence gate. [Run service](../backend/service.py) · [Approval guard](../backend/investigations/workflow.py) · [Approval endpoint](../backend/api.py)
+
+The original assistant remains a separate entry point in Request Studio. In a PostgreSQL smoke test, “What is the current procurement policy?” went through `POST /api/chat/messages`, a reserved chat turn, `policy_question` intent, the authenticated `get_active_policy` tool, and local grounding. It returned one backend citation and advanced the chat revision. [Coordinator](../backend/ai/coordinator.py) · [Tools](../backend/ai/tools.py) · [Retrieval](../backend/ai/retrieval.py) · [Provider](../backend/ai/provider.py) · [Grounding](../backend/ai/grounding.py) · [AI tests](../tests/test_ai.py)
+
+## Provider modes
+
+Deterministic planning is the default and needs no credentials. The OpenAI adapter is opt-in through `CORVO_PORTFOLIO_OPENAI=true`, a server-side `OPENAI_API_KEY`, and the buyer's explicit consent for the built-in fictional prompt. Restart the server after changing its environment. The adapter uses `gpt-4.1-mini` for one structured planning call per gather attempt. It can prioritize the two allowed reads and choose which verified finding leads the brief. The prompt comes from source code and contains the published fixture question plus tool names. Buyer-entered narrative, retrieved clauses, actor identity and backend records stay local. The output schema has no write, identity or approval fields.
+
+The trace labels deterministic execution, simulated provider failure, completed actual provider requests and actual requests that fell back. The adapter reuses the existing usage reservation and settlement tables. The estimate uses configured model rates. Unavailable usage displays as unknown. The reproducible evaluation runs with network model calls disabled. Backend tests exercise the OpenAI SDK boundary with a stubbed response. [Provider](../backend/investigations/planning.py)
+
+## Reproduce verification
+
+Run the first command against the bootstrapped PostgreSQL database. It uses the fixed fictional inputs and writes a detailed JSON report to the specified file. Add `--split holdout` to run the holdout partition. Repeated runs create new case IDs and chat turns. The comparison itself stops before approval.
+
+```bash
+.venv/bin/python -m portfolio.evaluate --output /tmp/corvo-evaluation.json
+.venv/bin/python -m pytest -q
+.venv/bin/python -m scripts.generate_frontend_contract --check
+npm --prefix frontend run lint
+npm --prefix frontend run test:unit
+cd frontend
+npx playwright install chromium
+npx playwright test --config playwright.portfolio.config.ts
+```
+
+The browser test expects the built app on port 3000 and records a synthetic internal sourcing review. Set `CORVO_PORTFOLIO_E2E_URL` to change its target or `CORVO_BROWSER_EXECUTABLE` to use an installed Chromium. The backend tests cover case ACLs, evidence revocation, two competing workers, retry after timeout, dated rules, conflict abstention, provider consent, and approval freshness. [Backend tests](../tests/test_investigations.py)
+
+## Changed files and reuse
+
+| Area | Portfolio changes | Existing Corvo behavior reused |
+|---|---|---|
+| Workflow and fixture | `backend/investigations/` adds the versioned pump fixture, typed API, orchestrator, forensic evidence, verification, planner and review binding. | Bearer sessions and roles, tool registry, policy selection, indexed knowledge ACLs, grounding identifiers, authorized ledger reads and budget accounting. |
+| Procurement and persistence | `backend/api.py`, `engine.py`, `policy.py`, `schemas.py`, `db.py`, and migration `005_portfolio_investigations.py` add delivery-coverage policy, persisted cases and a guarded handoff. `backend/ai/tools.py` exposes a transaction-scoped read entry point and `knowledge.py` adds shared evidence advisory locks. | The delivery check is optional under existing policy definitions. Corvo continues to own matching, rate and ceiling arithmetic, supplier eligibility and routing, run replay and buyer approval. |
+| Buyer experience | `frontend/src/pages/Investigations.tsx` and `frontend/src/api/investigations.ts` add the case view. App, Shell and configuration supply the gated route. ApprovalPanel links to the verified brief for portfolio requirements. OpenAPI and generated Zod models cover the new contract. | Arena's visual system, API authentication, React Query, decimal display and Decision X-Ray review. |
+| Reproduction | `portfolio/bootstrap.py`, `portfolio/evaluate.py`, the versioned labels and evaluation report, backend investigation tests, and the Playwright portfolio suite. | Existing Alembic migrations, API test patterns and browser tooling. |
+
+## Interview preparation
+
+1. Two workers receive the same expected case revision. How do both the reservation and finalization prevent stale output, and how does a crashed worker become retryable? Study `workflow.py`, migration `005_portfolio_investigations.py` and the competing-worker and expired-lease tests.
+2. Why does Delta's insufficient-headroom contract still set the ₹900,000 valuation, and where is that different from recommending a legal purchase? Walk through `engine.py`, `evidence.py`, and `api.py::commit_requirement`.
+3. Which controls keep an approved quote's embedded instruction or an owner-only document from influencing authorization, and what did the specialist evaluation measure? Study `evidence.py`, `planning.py`, `ai/retrieval.py`, and `portfolio/evaluate.py`.
+
+## Resume bullets
+
+- Built a FastAPI and PostgreSQL procurement investigation workflow that completed 11 of 11 fictional cases, including six holdouts, with required citations and no unauthorized purchasing actions observed during evaluation.
+- Developed a versioned 12-query retrieval benchmark covering exact identifiers, policy boundaries, conflicting records and no-answer inputs. Compared phrase reranking with the existing retriever and retained the baseline after both covered all required evidence on 8 of 12 questions.
+
+## Release recommendation
+
+Ready for a separate private Corvo 2.0 repository for technical and portfolio review. The pilot scope is one pump family in a dedicated local workspace. Broader item and request intake, durable background workers, multi-workspace isolation, real provider measurement, additional adversarial retrieval labels, and load and concurrency testing beyond the local suite would be needed before recommending production use. The deterministic comparison found no completion or citation gain from concurrent specialist execution or a need for a model verifier. Review the assessment files inherited from main, including the submission CSVs, when selecting material for any public export.

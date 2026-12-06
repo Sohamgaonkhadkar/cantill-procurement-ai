@@ -14,6 +14,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Archive,
   Command,
+  FileSearch,
   Handshake,
   Inbox,
   Layers,
@@ -32,7 +33,7 @@ import {
 import { usePolicies } from "@/api/hooks";
 import { useAuth } from "@/auth";
 import { ErrorBlock } from "./ui";
-import { APP_NAME, IS_MOCK } from "@/lib/config";
+import { APP_NAME, IS_MOCK, PORTFOLIO_INVESTIGATIONS } from "@/lib/config";
 import { cn } from "@/utils/cn";
 import { Monogram, Wordmark } from "./Monogram";
 import { EASE_OUT, Kbd } from "./ui";
@@ -68,6 +69,16 @@ export const NAV: NavItem[] = [
     icon: MessageSquarePlus,
     theme: "request-studio",
   },
+  ...(PORTFOLIO_INVESTIGATIONS
+    ? [
+        {
+          to: "/investigations",
+          label: "Investigations",
+          icon: FileSearch,
+          theme: "decision-xray",
+        },
+      ]
+    : []),
   { to: "/inbox", label: "Buyer Inbox", icon: Inbox, theme: "inbox" },
   {
     to: "/decision-xray",
@@ -713,7 +724,7 @@ export function Shell() {
           >
             {identity?.workspace_mode === "demo" ? (
               <div className="demo-workspace-banner" role="status">
-                  <strong>DEMO WORKSPACE — FICTIONAL DATA</strong>
+                <strong>DEMO WORKSPACE — FICTIONAL DATA</strong>
                 <span>
                   Fictional data · Changes do not affect the live workspace.
                 </span>
@@ -762,6 +773,7 @@ function visibleNav(role?: string) {
       role !== "requester" ||
       ![
         "/inbox",
+        "/investigations",
         "/policy-reactor",
         "/purchase-orders",
         "/sourcing",

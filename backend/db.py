@@ -223,3 +223,21 @@ def connect(url=None):
         def configure(dbapi,_):
             dbapi.execute('PRAGMA foreign_keys=ON'); dbapi.execute('PRAGMA busy_timeout=10000')
     return engine,sessionmaker(engine,expire_on_commit=False)
+
+
+class Investigation(Base):
+    __tablename__ = "investigations"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    actor: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    updated_at: Mapped[str]
+    revision: Mapped[int]
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
+class InvestigationReview(Base):
+    __tablename__ = "investigation_reviews"
+    run_id: Mapped[str] = mapped_column(ForeignKey("processing_runs.id"), primary_key=True)
+    investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id"))
+    requirement_id: Mapped[str]
+    request_revision: Mapped[int]
+    fingerprint: Mapped[str]
