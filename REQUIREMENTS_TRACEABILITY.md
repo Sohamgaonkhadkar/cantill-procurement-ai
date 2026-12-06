@@ -2,6 +2,22 @@
 
 This matrix maps the supplied assessment requirements to implemented components and executed checks. It is a paraphrased engineering index, not a reproduction of private source documents or an evaluator score. See VALIDATION.md for environment-specific results.
 
+## Corvo 2.0 branch requirements
+
+| Requirement | Implementation | Verification |
+|---|---|---|
+| Unified single- and multi-item intake | Request Studio switches between the chat view and the file and multi-item view. | Portfolio browser test describes two fictional pump lines and processes both together. |
+| Import mismatched file schemas | Local CSV, TSV, XLSX, JSON, DOCX, text and PDF readers propose editable canonical rows. | Backend tests cover header aliases, dates, quantities, XLSX, JSON and DOCX. The browser test corrects an invalid import before processing. |
+| Constrain model-assisted multi-item text | Optional Gemini returns verbatim text segments from consented fictional text. The local parser derives each item row. | Stubbed segment acceptance and rejection tests, plus a live-workspace local-only test. |
+| See prior requests from Overview | Searchable, paginated requirements preserve the original run ID. | Browser checks older and newer request visibility and an existing mobile CSV test checks narrow-screen usability. |
+| Review all pending work as buyer or admin | Buyer Inbox queries across runs and excludes committed source lines. Requester history remains ownership-scoped. | API tests cover both buyer and admin visibility, requester isolation and the removal of already actioned source lines. |
+| Preserve policy attachment evidence | Policy Reactor accepts PDF, DOCX, TXT and JSON and persists source metadata on the draft. | DOCX API test verifies the source filename, format, byte hash and required review. Browser checks cover policy register and governance. |
+| Publish and verify the branch | GitHub branch contains the application revision and this documentation. A clean local Vercel build applied migrations against a disposable database. | Production promotion requires authenticated Vercel access. [Current release status](docs/CORVO_2_0.md#verification-and-deployment) |
+
+[Branch verification](VALIDATION.md#corvo-20-branch-checks) · [Focused backend tests](tests/test_unified_intake.py) · [Portfolio browser tests](frontend/e2e/portfolio.spec.ts)
+
+## Historical assessment requirements
+
 | Requirement | Implementation | Evidence and limits |
 |---|---|---|
 | Frontend, backend and database | Arena React/Vite; FastAPI; SQLAlchemy/PostgreSQL; Alembic migrations | Public application, health, auth and persistent data verified; Docker supports local operation |

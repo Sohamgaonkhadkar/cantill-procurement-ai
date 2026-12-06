@@ -12,6 +12,10 @@ No manufacturer or brand photography was used, and no image is presented as a ph
 of a specific SKU. The UI states this explicitly wherever a category illustration appears
 ("CATEGORY ILLUSTRATION · NOT A CATALOG PHOTOGRAPH OF THIS SKU").
 
+## Corvo 2.0 interface assets
+
+The unified Request Studio, buyer queue, and overview use the existing credited visual library. Request intake and policy upload accept user-supplied working documents. The row editor and policy source view display textual records and attachment metadata. [Current workflows](../docs/CORVO_2_0.md#problems-addressed)
+
 ## Storage and optimization
 
 | Aspect | Detail |

@@ -2,6 +2,21 @@
 
 The supplied brief and policy were read before implementation. Original files, extracted text, detailed private checks and sample results remain in `.private/`, outside Git and Docker build context. This document explains implemented rules; it is not a copy of the source PDFs.
 
+## Corvo 2.0 branch decisions
+
+| Decision | Reason and effect |
+|---|---|
+| Put conversation and file intake in one workspace | Users select their intake method within Request Studio and can open the same persisted run records. The existing `/batch-lab` path remains a compatible entry to the file view. |
+| Make extracted rows editable before writing a run | Column aliases and typed local readers handle predictable source differences. Reviewers resolve ambiguous dates, inconsistent values and input that needs manual transcription. |
+| Limit models to consented fictional assistance | Gemini may return verbatim item segments for multi-item text. A separate opt-in OpenAI adapter can order the fictional pilot's evidence reads. Parsing, catalog validation and procurement calculations stay under backend control. |
+| Default buyer review to pending work across runs | Buyers and admins can see older outstanding lines without visiting each run. Source membership and the commitment ledger exclude already actioned requests from the cross-run pending view. Approval still targets the original recommendation. |
+| Add a rolling-compatible source identity | Migration `006` backfills the requisition line identity and indexes it. Older application instances can still write during rollout because the new column is nullable. |
+| Keep amendment provenance visible | The original attachment name, format and byte hash help reviewers compare the draft against its source. The existing approval and activation checks still govern policy changes. |
+
+[Architecture](SOLUTION_DESIGN.md#unified-intake-and-cross-run-review) · [Branch guide](docs/CORVO_2_0.md)
+
+## Historical procurement decisions
+
 ## Decision framework
 
 Three principles guide ambiguous cases: preserve exact financial evidence, prevent an uncertain input from creating an unsafe commitment, and make every material interpretation reproducible. A price benchmark is not supplier eligibility; a recommendation is not an approval; a grouping relationship is not a PO-consolidation relationship. Keeping these concepts separate prevents superficially plausible shortcuts from changing policy outcomes.

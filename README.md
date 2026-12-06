@@ -1,4 +1,4 @@
-> This branch adds a local fictional buyer-investigation pilot. Setup, demo and measured evaluation are in the [Corvo 2.0 portfolio guide](portfolio/README.md).
+> **Reading the Corvo 2.0 branch?** Start with the current workflow, validation, and deployment notes. [Branch guide](docs/CORVO_2_0.md)
 
 <div align="center">
 
@@ -8,7 +8,7 @@
 
 A policy-driven procurement platform that converts purchase requests into explainable purchase-order and sourcing recommendations.
 
-**[Live application](https://corvo-procurement.vercel.app) · [API documentation](https://corvo-procurement.vercel.app/docs) · [Architecture](SOLUTION_DESIGN.md) · [Engineering decisions](DECISIONS.md)**
+**[Corvo 2.0 branch guide](docs/CORVO_2_0.md) · [Architecture](SOLUTION_DESIGN.md) · [Engineering decisions](DECISIONS.md) · [Assessment release on Vercel](https://corvo-procurement.vercel.app)**
 
 ![React and TypeScript](https://img.shields.io/badge/React_19-TypeScript_5.9-3178C6?style=flat-square)
 ![FastAPI and PostgreSQL](https://img.shields.io/badge/FastAPI-PostgreSQL-009688?style=flat-square)
@@ -16,15 +16,20 @@ A policy-driven procurement platform that converts purchase requests into explai
 
 </div>
 
+## What changed in Corvo 2.0
+
+Request Studio combines the conversation and former Batch Lab workflows. Reviewable file imports and multi-item text go through a draft before processing. Overview gives users a searchable purchase history, and Buyer Inbox brings older pending work into one queue for buyers and admins. Policy Reactor keeps attachment provenance with the draft. The local portfolio also includes a fictional, cited buyer investigation. [Changes, walkthrough and release status](docs/CORVO_2_0.md) · [Local portfolio setup](portfolio/README.md)
+
 ## Access the right workspace
 
-The same login page serves two isolated environments:
+The hosted login routes users to the fictional demo or private assessment workspace. The local portfolio has its own fictional roles.
 
 | Access | Select | Data and permissions |
 |---|---|---|
 | Fictional demonstration | **Controlled role account**, then Admin, Buyer or Requester | Its public demo password fills automatically. Admin provides the complete demonstration; Requester has a restricted workflow. |
 | Private evaluation | **Individual account → Assessment** | Requires an owner-provisioned account. Assessment credentials are never published. The evaluator can use procurement and policy workflows but cannot administer identities or replace master data. |
 | Personal fictional account | **Individual account → New here? Create account** | Creates a Requester in the fictional workspace with a password chosen by that user. It grants no assessment access. |
+| Local Corvo 2.0 portfolio | **Controlled role account → Buyer or Admin** | The fictional role password fills automatically in the seeded local workspace. The Investigations pilot is available here. |
 
 The header and banner identify the data mode. Demo and assessment tokens and signing keys are separate; the demo uses a restricted PostgreSQL role and an isolated schema. Demo changes persist only in the shared fictional workspace. The session token stays in memory; reloading requires sign-in. **Assessment credentials stay private. If reviewers need them, use an approved private channel; no separate credential-email requirement is claimed.**
 
@@ -32,7 +37,9 @@ The header and banner identify the data mode. Demo and assessment tokens and sig
 
 ```mermaid
 flowchart LR
-    Request[Employee request or CSV] --> Match[Item resolution]
+    Request[Conversation, file, or multi-item text] --> Draft[Review and submit request lines]
+    Draft --> Match[Item resolution]
+    CSV[Exact-schema CSV] --> Match
     Match --> Group[Fixed-anchor grouping]
     Group --> Value[Exact valuation and contract checks]
     Value --> Policy[Versioned policy routing]
@@ -45,16 +52,18 @@ Each saved run includes the source lines, item-match evidence, grouping anchors,
 
 | Capability | Where to inspect it |
 |---|---|
-| Conversational request intake, corrections and explicit PR confirmation | Request Studio |
-| CSV validation, persisted runs, replay, same-input comparison and exact exports | Batch Lab |
+| Conversation, multi-item text and explicit request confirmation | Request Studio |
+| File extraction, editable rows, persisted runs, replay, same-input comparison and CSV exports | Request Studio → Files and multiple items |
 | Matching, grouping, valuation, contract and rule evidence; readable fields with optional exact JSON | Decision X-Ray |
-| Review, constrained sourcing overrides and explicit consolidated approval scope | Buyer Inbox |
-| Amendments as policy data: upload, reconciliation, simulation, review, approval and activation | Policy Reactor |
+| Cross-run pending queue, constrained sourcing overrides and explicit consolidated approval scope | Buyer Inbox |
+| PDF, DOCX, TXT or JSON amendment drafts, reconciliation, simulation, review, approval and activation | Policy Reactor |
 | Dated supplier rankings, score components and reference-price exports | Supplier Constellation |
 | Contract validity, remaining ceiling, source documents and reviewed proposals | Contract Vault |
-| Operational counters and committed records with actor/time evidence | Overview, Purchase Orders, Sourcing and Audit Trail |
+| Searchable purchase history across accessible runs, with pagination | Overview |
+| Committed records with actor and time evidence | Purchase Orders, Sourcing and Audit Trail |
+| Cited fictional option comparison with a guarded buyer handoff | Investigations in the local portfolio |
 
-## Evaluator walkthrough
+## Historical assessment walkthrough
 
 1. **Sign in.** Choose the built-in Admin for fictional exploration or the privately provisioned Individual assessment account for supplied data.
 2. **Create a request or process a batch.** In Request Studio, inspect the assembled specification before confirming. For evaluation Run 1, upload the complete supplied CSV in Batch Lab and select **Historical: pin selected policy** and **5.0** explicitly. Retain its run ID, input hash and export.
@@ -64,7 +73,7 @@ Each saved run includes the source lines, item-match evidence, grouping anchors,
 6. **Reprocess the original bytes.** For Run 2, select **Run 2: dated calendar through selected amendment** and the activated version. Earlier PR dates retain earlier effective policies. Compare the input hashes and replay both runs. Do not make purchasing approvals between Run 1 and Run 2.
 7. **Export the results.** Download both exact decision CSVs. In Supplier Constellation, select the requested policy and as-of date, then download preferred suppliers for all applicable items, not only the chart selection. Validate all three files before submission.
 
-For a quick fictional experiment, Batch Lab also has **Try an isolated demo**. This separate preview computes through the same engine without saving runs or changing dashboard totals, policies or ceilings. It accepts at most 200 lines; use ordinary Batch Lab for assessment processing.
+For a quick fictional experiment, the file view in Request Studio has **Try an isolated demo**. This separate preview computes through the same engine without saving runs or changing dashboard totals, policies or ceilings. It accepts at most 200 lines; use the exact CSV path for assessment processing.
 
 ## Architecture and technology
 
@@ -74,7 +83,7 @@ For a quick fictional experiment, Batch Lab also has **Try an isolated demo**. T
 | Client transport | TanStack Query, Zod and OpenAPI-generated TypeScript; monetary values remain decimal strings |
 | Backend | FastAPI, Pydantic, Python `Decimal`, RapidFuzz and a validated first-match policy DSL |
 | Persistence | PostgreSQL, SQLAlchemy, psycopg and Alembic; immutable run snapshots and transactional commitments |
-| Documents and retrieval | pypdf extraction and local PostgreSQL retrieval; optional Gemini assistance is restricted to fictional/approved public content |
+| Documents and retrieval | pypdf, openpyxl, local text and Word extraction, and PostgreSQL retrieval. Optional Gemini assistance is restricted to fictional or approved public content. |
 | Hosting | Vercel with persistent Neon PostgreSQL; Docker Compose for reproducible local operation |
 
 The backend owns financial arithmetic, matching, grouping, routing, ranking and approvals. Optional demo conversation does not determine purchasing results. Live procurement records and private challenge documents stay local to the application. See [solution design](SOLUTION_DESIGN.md), [DECISIONS](DECISIONS.md) and the honest [AI-tool disclosure](APPROACH.md).
@@ -124,7 +133,7 @@ Configuration templates are [`.env.example`](.env.example) and [`frontend/.env.e
 
 ## API and exact exports
 
-The [interactive API](https://corvo-procurement.vercel.app/docs) and checked-in [OpenAPI specification](openapi.json) define requests and responses. Business endpoints use bearer authentication, stable IDs, pagination and structured errors. Generated frontend schemas are checked for drift.
+Business endpoints use bearer authentication, stable IDs, pagination and structured errors. The checked-in OpenAPI specification reflects this branch, including `/api/intake/extract`, `/api/intake/draft-text` and `/api/intake/process`. The existing Vercel site's interactive docs reflect its deployed revision. [Branch OpenAPI](openapi.json) · [Assessment API docs](https://corvo-procurement.vercel.app/docs)
 
 Decisions are downloaded from `GET /api/runs/{id}/export.csv`, using the bearer header:
 
@@ -136,7 +145,9 @@ Preferred suppliers use `GET /api/preferred-suppliers/export.csv` with explicit 
 
 ## Verification
 
-The final evaluator-polish verification produced the results below. [VALIDATION.md](VALIDATION.md) records environments, failure history, independent checks and hosted limits. Counts describe executed assertions, not an assessment score.
+The Corvo 2.0 application revision passed 322 backend tests with four skips, five selected Chromium tests, lint, type checking, OpenAPI generation and a clean local run of the Vercel build script with PostgreSQL migrations. [Branch verification](VALIDATION.md#corvo-20-branch-checks)
+
+The historical evaluator-polish verification produced the results below. [VALIDATION.md](VALIDATION.md) records environments, failure history, independent checks and hosted limits. Counts describe executed assertions, not an assessment score.
 
 | Check | Verified result |
 |---|---|
@@ -173,7 +184,7 @@ For multiple items, enter one item per line or separate explicit quantities in t
 
 **Policy Reactor** imports PDF, DOCX, TXT or structured JSON into a draft. The draft records the source filename, format and upload hash. Review, approval and activation remain separate actions.
 
-## Freeze, submission and limits
+## Historical assessment freeze and submission
 
 **19 November 2026, 10:00 AM IST:** source-code freeze and application-link deadline. Afterward, do not change source, documentation, dependencies or tests. Apply the received amendment through the frozen application.
 
@@ -193,7 +204,9 @@ Unsupported amendment wording needs faithful structured authoring and human revi
 
 | Document | Distinct evaluator purpose |
 |---|---|
-| [APPROACH.md](APPROACH.md) | Implementation strategy and Codex/Arena/optional Gemini disclosure |
+| [Corvo 2.0 branch guide](docs/CORVO_2_0.md) | Current behavior, walkthrough, architecture overview, and deployment status |
+| [Portfolio guide](portfolio/README.md) | Fictional setup, investigation walkthrough, and code navigation |
+| [APPROACH.md](APPROACH.md) | Implementation strategy and AI-tool disclosure |
 | [DECISIONS.md](DECISIONS.md) | Policy ambiguities, financial/grouping/ranking choices and rejected alternatives |
 | [SOLUTION_DESIGN.md](SOLUTION_DESIGN.md) | Modules, algorithms, persistence and governance architecture |
 | [REQUIREMENTS_TRACEABILITY.md](REQUIREMENTS_TRACEABILITY.md) | Concise requirement-to-code and verification index |

@@ -9,13 +9,17 @@ This document describes implemented behavior. It does not claim an independent a
 ```mermaid
 flowchart LR
   UI[Arena React / TypeScript UI] --> HTTP[FastAPI contracts and authorization]
+  HTTP --> Intake[File and text draft extraction]
   HTTP --> Service[Application services and transactions]
+  Intake --> Review[Editable candidate rows]
+  Review --> Service
   Service --> Engine[Deterministic procurement engine]
   Engine --> Policy[Typed first-match policy interpreter]
   Engine --> Matching[Catalog resolution]
   Engine --> Suppliers[Supplier ranking]
   Service --> DB[(PostgreSQL)]
   DB --> Evidence[Run snapshots and evidence]
+  DB --> Queue[Cross-run buyer queue and request history]
   HTTP --> Export[Exact CSV serialization]
 ```
 
@@ -23,12 +27,32 @@ flowchart LR
 |---|---|---|
 | Interface | Intake, review, evidence inspection, authenticated downloads | `frontend/src/pages/`, `frontend/src/api/` |
 | Transport | Typed inputs, validation, authentication, pagination, error envelope | `backend/api.py`, `backend/schemas.py` |
+| Intake drafts | Local file readers, column mapping, text segmentation, normalization and issue reporting | `backend/intake.py`, `frontend/src/pages/IntakeWorkspace.tsx` |
 | Application services | Snapshot creation, persistence, comparisons and audit events | `backend/service.py` |
+| Review queues | Role-filtered requests with run-specific evidence and cross-run commitment exclusion | `backend/api.py`, `frontend/src/pages/BuyerInbox.tsx`, `frontend/src/pages/Overview.tsx` |
 | Business engine | Matching, grouping, valuation, contract allocation, routing, consolidation | `backend/engine.py`, `backend/matching.py`, `backend/suppliers.py` |
 | Policy | Typed predicates, priorities, versioned parameters, bounded interpretation | `backend/policy.py`, `backend/language.py` |
 | Persistence | Relational identities, source membership, commitments and JSON evidence | `backend/db.py`, `migrations/versions/` |
 
 The engine takes explicit input rows, master data and policy snapshots. It does not perform HTTP calls or depend on browser state. The frontend displays server decisions and decimal strings; it does not implement a competing financial evaluator.
+
+## Unified intake and cross-run review
+
+| Entry point | Input | State and authority |
+|---|---|---|
+| `POST /api/chat/messages` | Conversational request or grounded lookup | Maintains the leased chat draft. Explicit confirmation submits a complete purchase draft through the existing engine. |
+| `POST /api/intake/extract` | File with text or tabular data | Returns candidate rows, source labels, normalization notes and validation issues. The draft remains editable in the browser. |
+| `POST /api/intake/draft-text` | Text describing one or more items | Local parsing handles each segment. In the isolated fictional demo, an optional Gemini call proposes verbatim segments after user consent. The server validates that the excerpts occur in the source in order. |
+| `POST /api/intake/process` | Reviewed canonical rows and policy selection | Checks the required column set and current masters. The authenticated requester owns their request rows. A successful transaction saves the immutable run, requirements and source memberships. |
+| `POST /api/process-batch` | Exact-schema CSV | Retains the existing batch path, invalid-line outcomes, snapshot replay and exact CSV export. |
+
+Text and spreadsheet readers treat document content as input data. Normalization maps recognized headers, preserves decimal text, accepts dates with clear interpretations and applies existing catalog matching. Reviewable intake is capped at 4 MB and 2,000 rows. Ambiguous values and unsupported media types require reviewer input. Uploaded files and live request text stay inside the application. The optional model-assisted path receives consented fictional text under the existing demo egress controls. [Intake implementation](backend/intake.py) · [API](backend/api.py)
+
+Overview queries `GET /api/requirements` by newest run and paginates across the caller's authorized history. Buyer Inbox defaults to the pending cross-run view and due-date order. Search includes the source line's requester and PR number. Each result retains `run_id` and `record_id`, so its detail fetch and approval target the original recommendation. Requester visibility continues to follow run ownership.
+
+The source identity is keyed by PR number and PR line. Migration `006` backfills that identity for existing requisition lines and adds an index. The cross-run pending query follows requirement membership to the commitment ledger, excluding a source already actioned through another run. The column is nullable during a rolling release, and new application writes supply the key. Transactional approval still performs the duplicate-commitment check and the current headroom check. [Migration](migrations/versions/006_request_line_source_key.py) · [Persistence service](backend/service.py)
+
+Policy Reactor accepts PDF, TXT, DOCX and structured JSON. Text documents pass through local extraction and bounded amendment interpretation. Structured JSON is validated against the policy definition. The version records the original source text, upload filename and format, and a SHA-256 hash of the exact uploaded bytes. Review, approval and activation use the existing policy governance rules. [Amendment endpoint](backend/api.py)
 
 ## 2. Processing sequence
 
@@ -138,7 +162,7 @@ Known limitations include bounded language parsing, manual handling of scanned a
 
 ## Isolated demonstration data
 
-The optional Batch Lab demo uses explicit fictional inputs from backend/demo.py and the unchanged procurement engine. Authenticated preview/export endpoints compute in memory against a fresh synthetic dataset and v5.0 policy; they never invoke run persistence, current master-data loading or purchase approval services. Nine input rows exercise all supported route families, grouping and invalid-line handling. Uploaded demo CSVs can alter the calculations, with a 200-row resource bound. Responses identify synthetic_preview and persistent=false; downloads are named synthetic-demo-*.csv. Ordinary assessment processing is unchanged.
+The optional demo in Request Studio’s file view uses explicit fictional inputs from backend/demo.py and the unchanged procurement engine. Authenticated preview/export endpoints compute in memory against a fresh synthetic dataset and v5.0 policy; they never invoke run persistence, current master-data loading or purchase approval services. Nine input rows exercise all supported route families, grouping and invalid-line handling. Uploaded demo CSVs can alter the calculations, with a 200-row resource bound. Responses identify synthetic_preview and persistent=false; downloads are named synthetic-demo-*.csv. Ordinary assessment processing is unchanged.
 
 ## Local RAG and optional Gemini conversation
 

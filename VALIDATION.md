@@ -2,6 +2,23 @@
 
 Reviewed **18 November 2026**. Results describe executed checks, not a predicted assessment score. Private source documents, credentials, master snapshots and rehearsal artifacts remain outside Git.
 
+## Corvo 2.0 branch checks
+
+The following results apply to application revision `e5de88b` on `portfolio/corvo-2`. The sections below retain the historical assessment results.
+
+| Check | Result |
+|---|---|
+| Backend regression suite | **322 passed, four skipped** on the branch verification run. |
+| Portfolio Chromium suite | **Two passed** on the migrated fictional PostgreSQL workspace. Tests cover controlled-role sign-in, cited investigations, buyer review, repaired uploads, multi-item text and request history across runs. |
+| Selected regression browser checks | **Three passed** against real FastAPI. Tests cover the mobile CSV preview, policy-register scrolling and policy governance with unsaved edits. |
+| API contract and frontend checks | OpenAPI snapshot and generated client agree. Type checking, ESLint and the Vite production build passed. |
+| Clean local Vercel build | `scripts.build_vercel` built the frontend, applied Alembic through `006` against disposable PostgreSQL and completed role bootstrap. |
+| Hosted branch release | Pending authenticated Vercel access. The public production schema checked during release verification still served the previous API. |
+
+[Backend scenarios](tests/test_unified_intake.py) · [Portfolio browser suite](frontend/e2e/portfolio.spec.ts) · [Policy browser check](frontend/e2e/policy-saved-state.spec.ts) · [Deployment status](docs/CORVO_2_0.md#verification-and-deployment)
+
+## Historical release evidence
+
 ## Release checks
 
 | Check | Environment | Result |

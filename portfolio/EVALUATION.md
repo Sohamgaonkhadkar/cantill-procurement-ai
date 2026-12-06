@@ -13,6 +13,10 @@ Executed on PostgreSQL 16 with Python 3.12. The suite uses eleven cases and six 
 
 Both new workflows selected the expected route and exact valuation on all 11 cases, including all six holdouts. Parallel reads were faster on all eleven cases in this run. An earlier verification run favored the serial caller on the owner-only quote case at 109.14 ms versus 116.08 ms. A run under concurrent build and test activity also favored the serial caller on the aggregate median. These are single-host wall-clock observations and support a correctness tie.
 
+## Scope within the current branch
+
+The results above measure the fictional pump investigation pilot. The unified intake follow-up uses separate regression and browser checks for multi-item drafts, document formats, request history and cross-run review. Use the branch verification results when discussing those features. [Current branch verification](../VALIDATION.md#corvo-20-branch-checks)
+
 ## Comparator and scoring
 
 - **Current Corvo** runs the existing coordinator, routing, finite tool registry, grounding and chat persistence. It uses the same database and request-date clock, and receives the pump question, request date, delivery date and the catalog code when resolved. The script provides the cast-iron answer as a second turn in the ambiguous case. Its local assistant usually asked for a narrower record identifier. The comparison scores whether it supplies the expected brief. Its ordinary policy question worked in a separate smoke test.

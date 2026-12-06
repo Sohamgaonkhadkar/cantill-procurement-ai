@@ -1,6 +1,6 @@
 # Corvo 2.0 portfolio edition
 
-This local edition starts from main at `e28bf60d17e6992908ea0e855d7013dac68b140a`. The repository's assessment freeze, original checkout, and deployment are outside this branch. The portfolio uses a dedicated database populated with fictional data.
+The Corvo 2.0 branch starts from the assessment commit `e28bf60d17e6992908ea0e855d7013dac68b140a`. It includes the local fictional investigation and the follow-up unified intake, purchase history and buyer queue. The local setup below uses a dedicated database populated with fictional data. [Current branch and deployment status](../docs/CORVO_2_0.md)
 
 [Measured evaluation and review](EVALUATION.md) · [Investigation cases](cases.v1.json) · [Retrieval labels](retrieval.v1.json)
 
@@ -55,7 +55,7 @@ Open `http://127.0.0.1:3000` on the computer running the server. Select **Contro
 4. The verifier reads the authoritative inputs again and compares the result fingerprint to the saved step outputs. It checks the indexed policy definition hash, reconciles signed terms with master records, and links specific claims to clause IDs and computed records. Quote conflicts pause the recommendation. Document instructions remain evidence text. Exact monetary values use Corvo's decimal arithmetic.
 5. Preparing a review makes a normal immutable Corvo run via `execute_run` and writes an investigation-to-run binding. Decision X-Ray calls the existing approval endpoint. For a bound run, the approval guard reauthorizes and verifies the current fingerprint inside the approval transaction. Corvo then rechecks policy, supplier, contract schedule and headroom before the human action is recorded. The guard also prevents a batch copy of a known case line from skipping its evidence gate. [Run service](../backend/service.py) · [Approval guard](../backend/investigations/workflow.py) · [Approval endpoint](../backend/api.py)
 
-The original assistant remains a separate entry point in Request Studio. In a PostgreSQL smoke test, “What is the current procurement policy?” went through `POST /api/chat/messages`, a reserved chat turn, `policy_question` intent, the authenticated `get_active_policy` tool, and local grounding. It returned one backend citation and advanced the chat revision. [Coordinator](../backend/ai/coordinator.py) · [Tools](../backend/ai/tools.py) · [Retrieval](../backend/ai/retrieval.py) · [Provider](../backend/ai/provider.py) · [Grounding](../backend/ai/grounding.py) · [AI tests](../tests/test_ai.py)
+Request Studio opens the conversational assistant in **Describe a request** and offers reviewed text and file intake under **Files and multiple items**. In a PostgreSQL smoke test, “What is the current procurement policy?” went through `POST /api/chat/messages`, a reserved chat turn, `policy_question` intent, the authenticated `get_active_policy` tool, and local grounding. It returned one backend citation and advanced the chat revision. [Coordinator](../backend/ai/coordinator.py) · [Tools](../backend/ai/tools.py) · [Retrieval](../backend/ai/retrieval.py) · [Provider](../backend/ai/provider.py) · [Grounding](../backend/ai/grounding.py) · [AI tests](../tests/test_ai.py)
 
 ## Provider modes
 
@@ -78,7 +78,7 @@ npx playwright install chromium
 npx playwright test --config playwright.portfolio.config.ts
 ```
 
-The browser test expects the built app on port 3000 and records a synthetic internal sourcing review. Set `CORVO_PORTFOLIO_E2E_URL` to change its target or `CORVO_BROWSER_EXECUTABLE` to use an installed Chromium. The backend tests cover case ACLs, evidence revocation, two competing workers, retry after timeout, dated rules, conflict abstention, provider consent, and approval freshness. [Backend tests](../tests/test_investigations.py)
+The portfolio browser suite expects the built app on port 3000. It exercises a synthetic internal sourcing review and verifies repaired file imports, multi-item text, and older requests in both Overview and Buyer Inbox. Set `CORVO_PORTFOLIO_E2E_URL` to change its target or `CORVO_BROWSER_EXECUTABLE` to use an installed Chromium. The backend tests cover case ACLs, evidence revocation, two competing workers, retry after timeout, dated rules, conflict abstention, provider consent, and approval freshness. [Backend tests](../tests/test_investigations.py)
 
 ## Changed files and reuse
 
@@ -87,6 +87,7 @@ The browser test expects the built app on port 3000 and records a synthetic inte
 | Workflow and fixture | `backend/investigations/` adds the versioned pump fixture, typed API, orchestrator, forensic evidence, verification, planner and review binding. | Bearer sessions and roles, tool registry, policy selection, indexed knowledge ACLs, grounding identifiers, authorized ledger reads and budget accounting. |
 | Procurement and persistence | `backend/api.py`, `engine.py`, `policy.py`, `schemas.py`, `db.py`, and migration `005_portfolio_investigations.py` add delivery-coverage policy, persisted cases and a guarded handoff. `backend/ai/tools.py` exposes a transaction-scoped read entry point and `knowledge.py` adds shared evidence advisory locks. | The delivery check is optional under existing policy definitions. Corvo continues to own matching, rate and ceiling arithmetic, supplier eligibility and routing, run replay and buyer approval. |
 | Buyer experience | `frontend/src/pages/Investigations.tsx` and `frontend/src/api/investigations.ts` add the case view. App, Shell and configuration supply the gated route. ApprovalPanel links to the verified brief for portfolio requirements. OpenAPI and generated Zod models cover the new contract. | Arena's visual system, API authentication, React Query, decimal display and Decision X-Ray review. |
+| Unified request workflow | `backend/intake.py`, `IntakeWorkspace.tsx`, and migration `006_request_line_source_key.py` add reviewed file and text intake and a cross-run queue. | Existing policy selection, financial engine, source membership, snapshots and purchasing approvals. |
 | Reproduction | `portfolio/bootstrap.py`, `portfolio/evaluate.py`, the versioned labels and evaluation report, backend investigation tests, and the Playwright portfolio suite. | Existing Alembic migrations, API test patterns and browser tooling. |
 
 ## Interview preparation
@@ -100,6 +101,8 @@ The browser test expects the built app on port 3000 and records a synthetic inte
 - Built a FastAPI and PostgreSQL procurement investigation workflow that completed 11 of 11 fictional cases, including six holdouts, with required citations and no unauthorized purchasing actions observed during evaluation.
 - Developed a versioned 12-query retrieval benchmark covering exact identifiers, policy boundaries, conflicting records and no-answer inputs. Compared phrase reranking with the existing retriever and retained the baseline after both covered all required evidence on 8 of 12 questions.
 
-## Release recommendation
+## Release status and scope
 
-Ready for a separate private Corvo 2.0 repository for technical and portfolio review. The pilot scope is one pump family in a dedicated local workspace. Broader item and request intake, durable background workers, multi-workspace isolation, real provider measurement, additional adversarial retrieval labels, and load and concurrency testing beyond the local suite would be needed before recommending production use. The deterministic comparison found no completion or citation gain from concurrent specialist execution or a need for a model verifier. Review the assessment files inherited from main, including the submission CSVs, when selecting material for any public export.
+Application revision `e5de88b` is on `portfolio/corvo-2`. The shared workflow supports multiple items and file formats, while Investigations remains a dedicated fictional pump exercise. The measured pilot supports a second review pass with current evidence. Broader investigation fixtures, durable background workers, live provider measurements and production load testing remain future work.
+
+The branch is ready for technical review. Production promotion is pending authenticated access to the Vercel project. See the release guide for live revision checks and current capabilities. [Corvo 2.0 branch guide](../docs/CORVO_2_0.md#verification-and-deployment)

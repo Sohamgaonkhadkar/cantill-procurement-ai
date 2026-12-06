@@ -2,6 +2,10 @@
 
 Corvo was built around the assessment's highest-risk requirement: the same frozen application must process an unfamiliar batch under v5.0, accept an amendment as reviewed policy data, and produce a second explainable result without source changes. The interface is an operational client of that engine, not the place where procurement rules live.
 
+## Corvo 2.0 follow-up
+
+The first Corvo release was built for the timed assessment. The follow-up branch addresses operations after that assessment. Users can move from a conversation to reviewed files and multiple items in the same Request Studio, then find the resulting requirements in Overview or the cross-run Buyer Inbox. The original assessment procedure is documented below. [Branch guide](docs/CORVO_2_0.md)
+
 ## Implementation strategy
 
 1. Inspect the brief, policy, worked examples, CSV schemas and contract PDFs privately. Record ambiguities before choosing behavior.
@@ -44,9 +48,15 @@ Public tests use synthetic fixtures. The original kit, extracted source text, wo
 
 The blind-test rehearsal used sample-derived altered PR identities/quantities and a new five-part amendment through unchanged API endpoints. It produced all three exports, changed 55 line outcomes and replayed both runs exactly. This validates a procedure; it does not measure unseen evaluator accuracy. VALIDATION.md distinguishes each test environment and its evidence.
 
+## How the branch was verified
+
+Corvo 2.0 was checked with synthetic data and a disposable PostgreSQL database. The new tests cover header and date normalization, editable drafts, multi-item text, requester ownership, linked source commitments and DOCX policy provenance. Chromium exercised the revised workflow on the built portfolio, plus mobile CSV presentation and policy review on an isolated real backend. The Vercel build script completed in a clean local checkout. [Executed checks](VALIDATION.md#corvo-20-branch-checks)
+
 ## AI tools and authorship
 
 OpenAI Codex assisted with implementation, review, synthetic tests, debugging, documentation and deployment in this workspace. Arena AI generated the frontend visual foundation, which was exported and integrated on 16 November 2026. No other candidate's implementation was copied. No coding subagents were used.
+
+Codex also assisted with the Corvo 2.0 investigation, unified intake, buyer queue and their tests. Multi-item extraction uses local readers and parsing by default. The isolated fictional demo can opt into Gemini for source segmentation, while the local pump pilot can opt into OpenAI for choosing the order of read-only evidence tools. The follow-up tests use a stub for the model boundary. The engine retains authority over financial and policy decisions. [Provider modes](portfolio/README.md#provider-modes)
 
 The live procurement workspace uses local retrieval and deterministic intake. The separate fictional demo can invoke Google's Gemini API for constrained language planning, read-only tool selection and cited explanations after explicit acknowledgment. Procurement arithmetic and routing remain deterministic in both environments. Document text extraction uses pypdf within the application; private assessment documents and live procurement records are excluded from external model requests. AI assistance does not replace the candidate's responsibility to understand and explain every design choice in the interview.
 

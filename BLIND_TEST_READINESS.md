@@ -2,6 +2,8 @@
 
 Reviewed **18 November 2026** against the original brief, Procurement Policy v5.0 and disclosed worked examples. This is an evidence-based freeze assessment, not an unseen-accuracy guarantee. Original challenge documents, private credentials and rehearsal artifacts are excluded from Git.
 
+> **Historical assessment record.** The checks below describe the frozen assessment release. The Corvo 2.0 branch adds reviewed file and text intake, a cross-run buyer queue and a local investigation pilot. The branch has its own verification notes and deployment status. [Corvo 2.0 branch guide](docs/CORVO_2_0.md) · [Branch verification](VALIDATION.md#corvo-20-branch-checks)
+
 ## Release and evaluator access
 
 The repository is public: [Sohamgaonkhadkar/cantill-procurement-ai](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai). Production is [Corvo](https://corvo-procurement.vercel.app), with a public [health endpoint](https://corvo-procurement.vercel.app/health). The release is gated on matching the complete GitHub commit with both existing Vercel deployments; exact full SHAs are recorded in the release report and deployment metadata.
