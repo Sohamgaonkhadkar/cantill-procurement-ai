@@ -219,4 +219,4 @@ Unsupported amendment wording needs faithful structured authoring and human revi
 
 ## Hosted portfolio candidate
 
-The portfolio branch includes a TLS-backed Vercel build profile with a dedicated role, database, schema and private sign-in. The production site and the frozen assessment Git branch are separate from this verified local build. [Vercel release procedure](docs/VERCEL_PORTFOLIO.md)
+The portfolio branch includes a TLS-backed Vercel build profile with a dedicated role, database, schema and private sign-in. The production domain serves the portfolio release. The frozen assessment Git branch and its earlier deployment are retained for rollback. [Production site](https://corvo-procurement.vercel.app/) · [Vercel release procedure](docs/VERCEL_PORTFOLIO.md)

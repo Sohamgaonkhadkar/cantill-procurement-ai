@@ -2,7 +2,7 @@
 
 ## Summary
 
-The local portfolio branch connects reviewable intake to saved-requirement investigations, approved quotation records and the original human approval workflow. Evidence checks run through the existing procurement engine. An optional model can choose one bounded follow-up after seeing the set of available evidence analyses. It has no purchasing tools. The verified release target is an owner-authenticated Cloud preview with fictional data.
+The local portfolio branch connects reviewable intake to saved-requirement investigations, approved quotation records and the original human approval workflow. Evidence checks run through the existing procurement engine. An optional model can choose one bounded follow-up after seeing the set of available evidence analyses. It has no purchasing tools. The verified release targets are the Vercel production portfolio and the owner-authenticated Cloud preview. Both use fictional data.
 
 The independently reviewed remote portfolio revision is `bb2827cc9e21f14eab1f9ad4c44b9f56838c4a4a`. This report describes implementation commit `b85d0310ce534b9aaf00716d6c3916af08a1f821` on `portfolio/corvo-2` and the subsequent dependency and documentation commits on the same branch. The lockfile additionally resolves the audited cross-spawn dependency to 7.1.2. The frozen assessment main revision is `e28bf60d17e6992908ea0e855d7013dac68b140a`.
 
@@ -54,7 +54,7 @@ The role and scope tests cover requester denial, owner-only quotation exclusion,
 | Contract and date semantics | Separates order date, request policy date, quotation validity and confirmed delivery. Structured contract delivery commitments are evaluated separately from validity obligations. The portfolio remains a planned-date simulation. Historical replay of superseded quotation documents and operational action-time semantics are incomplete. |
 | Review and procurement route coverage | Existing routes remain visible. The investigation handoff supports RFQ, RFP and compatible contract PO. Evidence options for other routes and arbitrary grouped allocation behavior need additional validation. |
 | CI and packaging | The GitHub Actions workflow is defined locally. No hosted CI run is claimed. The Compose configuration parses, but the Docker image build was blocked by workspace storage exhaustion and Python index certificate trust. |
-| Vercel and GitHub | The old hosted assessment remains in service. The portfolio has a separate hosted configuration verified against local PostgreSQL. An actual production deployment still needs authenticated project access and hosted database provisioning. The brief did not authorize publication. |
+| Vercel and GitHub | The main Vercel domain serves the portfolio using its dedicated Neon database. The prior assessment deployment remains available for rollback. The GitHub branch was not published as part of the Vercel promotion. |
 
 Core code is suitable for local technical review. The full mandate is not yet ready for a hosted release. No new framework, autonomous purchasing action, or public administrator role was introduced.
 
@@ -72,6 +72,6 @@ git push origin HEAD:refs/heads/portfolio/corvo-2
 git ls-remote origin refs/heads/portfolio/corvo-2
 ```
 
-A future Vercel release needs explicit approval, a separate project and data store, verification of the hosted isolation guard against provider resources, and a hosted revision and workflow check. Reuse of the assessment project or its data is outside this release.
+A future Vercel update needs explicit approval, deployment-specific configuration for the separate portfolio database, and a hosted revision and workflow check. Reuse of the assessment project or its data is outside this release.
 
 [Hosted release procedure](docs/VERCEL_PORTFOLIO.md)

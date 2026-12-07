@@ -4,7 +4,7 @@ Reviewed **18 November 2026**. Results describe executed checks, not a predicted
 
 ## Vercel candidate profile
 
-The full PostgreSQL regression suite passed 357 tests. Frontend lint and the generated OpenAPI contract check passed. The full `scripts.build_vercel` command completed on the local test host with the hosted portfolio profile, Vite investigation routes and migrations through `007`. PostgreSQL TLS verification exercised a restricted portfolio role and its own schema. The first controlled bootstrap error rolled the schema changes back, and two successive corrected bootstraps succeeded. The hosted-style API smoke checked private buyer sign-in, denial of public passwords and identity administration, and the fictional PN40 valve brief at RFQ / INR 576,000. No purchasing action was submitted in the smoke. Vercel device authorization and hosted database provisioning remained pending and no production deployment was promoted. [Release procedure](docs/VERCEL_PORTFOLIO.md)
+The full PostgreSQL regression suite passed 357 tests. Frontend lint and the generated OpenAPI contract check passed. The full `scripts.build_vercel` command completed on the local test host with the hosted portfolio profile, Vite investigation routes and migrations through `007`. PostgreSQL TLS verification exercised a restricted portfolio role and its own schema. The first controlled bootstrap error rolled the schema changes back, and two successive corrected bootstraps succeeded. The hosted-style API smoke checked private buyer sign-in, denial of public passwords and identity administration, and the fictional PN40 valve brief at RFQ / INR 576,000. No purchasing action was submitted in the smoke. The subsequent Vercel release provisioned a separate Neon database, verified the staged candidate, and promoted it to the main domain. [Release procedure](docs/VERCEL_PORTFOLIO.md)
 
 ## Portfolio release-candidate verification · 7 December 2026
 
@@ -17,7 +17,7 @@ The full PostgreSQL regression suite passed 357 tests. Frontend lint and the gen
 | Frontend production build, lint and unit tests | Passed. **Seven unit tests passed**. The dependency-comment and large 3D chunk build notices are still present. |
 | Synthetic saved-requirement benchmark | **30 of 30 passed**, 125.5 ms median in one run, zero external tokens and zero commitments. |
 | Previous pump benchmark | Serial and parallel specialist workflows each completed **11 of 11**. The original retrieval benchmark returned all required evidence in 8 of 12 cases for both ranking variants. |
-| Migration and hosted boundary | SQLite and PostgreSQL reached migration `007`. The authenticated Cloud preview serves the revised API. Public Vercel exposes the assessment API. |
+| Migration and hosted boundary | SQLite and PostgreSQL reached migration `007`. The authenticated Cloud preview serves the revised API. The public Vercel domain exposes the portfolio API after the subsequent promotion. |
 | Dependency checks | Python dependency consistency passed. After updating `cross-spawn` to 7.1.2, `npm audit --omit=dev` reported zero vulnerabilities. |
 | Container packaging | Compose configuration validated. A Docker image build hit storage exhaustion at npm install and a CA trust failure at Python package retrieval. The native preview build and runtime passed. |
 | Hosted CI | The GitHub Actions workflow exists locally. No hosted run was performed because the local revision was not published. |

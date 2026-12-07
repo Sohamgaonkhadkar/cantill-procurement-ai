@@ -40,3 +40,10 @@ vercel inspect "$PORTFOLIO_CANDIDATE_URL"
 After the smoke checks, `vercel promote "$PORTFOLIO_CANDIDATE_URL"` assigns the project domains to the candidate. Keep the prior assessment URL for rollback.
 
 A local Vercel build or a successful Cloud preview does not establish a hosted deployment. [Release evidence](../VALIDATION.md)
+
+
+## Recorded production release
+
+On 7 December 2026, Vercel promoted commit `1be4d62180d96a77bb23fc3e2a41db78960a9255` from deployment `dpl_67rwLVGjhMsdM7kLXUQQ1MnsCieV`. Hosting uses a distinct Neon resource and role, with TLS and required channel binding. Public health and OpenAPI checks confirmed the portfolio profile and the intake, investigation and quotation endpoints. Private buyer sign-in and the INR 576,000 valve RFQ passed on both the staged candidate and the public production domain.
+
+The prior assessment deployment `dpl_BmTTVozVzX1v4Ls8QGEWpdL572a6` is retained as the rollback target. [Production site](https://corvo-procurement.vercel.app/)
