@@ -69,9 +69,19 @@ Request Studio opens the conversational assistant in **Describe a request** and 
 
 ## Provider modes
 
-Deterministic planning is the default and needs no credentials. The OpenAI adapter is opt-in through `CORVO_PORTFOLIO_OPENAI=true`, a server-side `OPENAI_API_KEY`, and the buyer's explicit consent for the built-in fictional prompt. Restart the server after changing its environment. The adapter uses `gpt-4.1-mini` for one structured planning call per gather attempt. It can prioritize the two allowed reads and choose which verified finding leads the brief. The prompt comes from source code and contains the published fixture question plus tool names. Buyer-entered narrative, retrieved clauses, actor identity and backend records stay local. The output schema has no write, identity or approval fields.
+The deterministic follow-up selector is the default. For provenance-approved synthetic saved requirements, OpenAI can choose an additional review of quote lifecycle, policy dates or confirmed delivery after the main evidence has been verified. Enable `CORVO_PORTFOLIO_OPENAI=true`, keep `OPENAI_API_KEY` on the server, and opt in on the requirement form. The model receives the chosen focus and available follow-up names. Changed or unapproved evidence triggers local fallback. The pump regression exercises remain local.
 
-The trace labels deterministic execution, simulated provider failure, completed actual provider requests and actual requests that fell back. The adapter reuses the existing usage reservation and settlement tables. The estimate uses configured model rates. Unavailable usage displays as unknown. The reproducible evaluation runs with network model calls disabled. Backend tests exercise the OpenAI SDK boundary with a stubbed response. [Provider](../backend/investigations/planning.py)
+Run the opt-in comparison with an explicitly approved synthetic fixture and approved budget:
+
+```bash
+.venv/bin/python -m portfolio.evaluate_live --approve-fictional-egress --output /tmp/corvo-live.json
+```
+
+Live model benefit is unmeasured. The mocked SDK test verifies that the branch executes a different evidence analysis and leaves the deterministic commercial decision intact. [Evaluation methodology](EVALUATION.md)
+
+### Review quotation evidence
+
+As **Admin**, open **Investigations → Review a supplier quotation**. Upload JSON, labeled UTF-8 text or a text PDF. Review the extracted fields and their excerpts, confirm the exact commercial terms, and approve the evidence. The original bytes are represented by their SHA-256 fingerprint. Overrides are stored as reviewer confirmations. A higher revision replaces the previous approved revision for that supplier, item and quote identifier.
 
 ## Reproduce verification
 
@@ -79,6 +89,7 @@ Run the first command against the bootstrapped PostgreSQL database. It uses the 
 
 ```bash
 .venv/bin/python -m portfolio.evaluate --output /tmp/corvo-evaluation.json
+.venv/bin/python -m portfolio.evaluate_saved --output /tmp/corvo-saved-evaluation.json
 .venv/bin/python -m pytest -q
 .venv/bin/python -m scripts.generate_frontend_contract --check
 npm --prefix frontend run lint
@@ -115,6 +126,13 @@ The portfolio browser suite expects the built app on port 3000. It exercises a s
 
 ## Release status and scope
 
-Application revision `e5de88b` is on `portfolio/corvo-2`. The subsequent local revision adds cited investigations for saved requirements, with the optional fictional valve fixture. Arbitrary quotation document extraction, durable background workers, live model measurements, and production load testing are still open.
+Application revision `e5de88b` is on `portfolio/corvo-2`. The subsequent local revision adds cited investigations for saved requirements, with the optional fictional valve fixture. Reviewed quotations support labeled text, JSON and text PDF. Scanned documents, general clause extraction, live model measurements and production load testing are still open.
 
 A hosted portfolio release needs a separate fictional deployment and authenticated Vercel project access. See the release guide for live revision checks and current capabilities. [Corvo 2.0 branch guide](../docs/CORVO_2_0.md#verification-and-deployment)
+
+
+### Linux container deployment preparation
+
+The optional `portfolio/compose.yaml` is intended for a single Linux host. Set `CORVO_PORTFOLIO_DB_PASSWORD`, `CORVO_PORTFOLIO_SESSION_SECRET` and `CORVO_PORTFOLIO_DATABASE_URL` through that host’s private environment. The URL must reach the separate `corvo_portfolio` database at loopback port `55435`. Start `docker compose -f portfolio/compose.yaml up --build -d` and check `curl --fail http://127.0.0.1:3000/health`. Bootstrap migrates the dedicated database and installs synthetic fixtures before serving. The API listens on loopback. Place any authorized remote preview behind authentication and keep this database separate from assessment resources.
+
+Record the image revision and take a database backup before updating. Roll back by redeploying the previous tested image against the compatible schema, or restore the pre-release backup to a newly isolated database if compatibility requires it. The current Vercel assessment project is a separate release.

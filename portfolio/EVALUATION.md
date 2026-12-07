@@ -50,3 +50,11 @@ For each sampled explanation, check that the stated fact and exact numbers follo
 Both portfolio explanations use the same deterministic templates for these sampled cases. No independent human reviewer or model judge scored the prose. Evaluation supports the bounded tools and verification, while a general model quality claim would require a larger independent suite and actual provider runs.
 
 Run `.venv/bin/python -m portfolio.evaluate --output /tmp/corvo-evaluation.json` against the bootstrapped local database. The report includes all case outcomes, scores, timings, retrieval result IDs and traces. [Setup guide](README.md)
+
+## Saved-requirement benchmark
+
+Run `.venv/bin/python -m portfolio.evaluate_saved --output /tmp/corvo-saved-evaluation.json`. The script creates a new SQLite database in a temporary directory, seeds the versioned fictional cases, calls the same saved-requirement checkpoints, and checks route, effective policy, option assessment, exact amount, citation references, follow-up selection and the absence of commercial writes.
+
+The 30 cases cover six categories crossed with valid delivery, late delivery, expiry, unconfirmed delivery and supplier blocking. This is a regression benchmark with families of related cases. It passed **30 of 30** in the recorded run, with a 125.5 ms median, zero model calls and zero commitments. The existing pump evaluation remains the separate historical benchmark.
+
+The SDK-stub evaluation in the investigation tests compares two evidence follow-ups for the same fictional procurement decision. It checks the selected tool and both fallback paths. A live comparison requires explicit approval and a server-side credential and can be run with `portfolio.evaluate_live`. Live accuracy, quality, reliability and cost remain unmeasured. [Implementation and verification](../FINAL_ENGINEERING_REPORT.md#model-contribution-and-evaluation)

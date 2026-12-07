@@ -2,6 +2,26 @@
 
 Reviewed **18 November 2026**. Results describe executed checks, not a predicted assessment score. Private source documents, credentials, master snapshots and rehearsal artifacts remain outside Git.
 
+## Portfolio release-candidate verification · 7 December 2026
+
+| Check | Observed result |
+|---|---|
+| `.venv/bin/python -m pytest -q` | **344 passed, four skipped** without the PostgreSQL test service configured. |
+| PostgreSQL 16 test service | **348 passed** in 134.60 seconds with `--basetemp=/workspace/work/mandate-pg-final`. The earlier run had one temporary directory allocation error while the Docker build exhausted available space. |
+| PostgreSQL saved-requirement transaction | A real guarded RFQ review reached approved state in an explicit test transaction. Rollback restored the pending requirement and removed the temporary binding. |
+| `npx playwright test --config playwright.portfolio.config.ts` | **Four passed** against the migrated SQLite test app. Chromium exercised the pump regression, unified multi-item intake, original valve handoff and admin quote review. |
+| Frontend production build, lint and unit tests | Passed. **Seven unit tests passed**. The dependency-comment and large 3D chunk build notices are still present. |
+| Synthetic saved-requirement benchmark | **30 of 30 passed**, 125.5 ms median in one run, zero external tokens and zero commitments. |
+| Previous pump benchmark | Serial and parallel specialist workflows each completed **11 of 11**. The original retrieval benchmark returned all required evidence in 8 of 12 cases for both ranking variants. |
+| Migration and hosted boundary | SQLite and PostgreSQL reached migration `007`. The authenticated Cloud preview serves the revised API. Public Vercel exposes the assessment API. |
+| Dependency checks | Python dependency consistency passed. After updating `cross-spawn` to 7.1.2, `npm audit --omit=dev` reported zero vulnerabilities. |
+| Container packaging | Compose configuration validated. A Docker image build hit storage exhaustion at npm install and a CA trust failure at Python package retrieval. The native preview build and runtime passed. |
+| Hosted CI | The GitHub Actions workflow exists locally. No hosted run was performed because the local revision was not published. |
+
+One verified PostgreSQL valve trace recorded the policy and contract read at 109 ms, the sourcing read at 99 ms, local follow-up selection at 0 ms, the quotation lifecycle analysis at 11 ms and the verification checkpoint at 67 ms. The first reads ran in parallel. Model calls and USD charges were zero. The verification record was `b6f1556c14bf129bd9cbabf163c1e5c93e2e995c0704598cdbd4df07cf7005f5`.
+
+[Release report](FINAL_ENGINEERING_REPORT.md) · [Evaluation methodology](portfolio/EVALUATION.md) · [Browser scenarios](frontend/e2e/portfolio.spec.ts)
+
 ## Saved requirement verification · 7 December 2026
 
 | Check | Observed result |

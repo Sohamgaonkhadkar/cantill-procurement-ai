@@ -1,5 +1,7 @@
 # Procurement interpretation and engineering decisions
 
+The portfolio keeps deterministic route authority, uses an optional enum-only model output to choose supplementary evidence, and gates quotation adoption on human review. The adapted parser is limited to the isolated demo path. [Release decision record](FINAL_ENGINEERING_REPORT.md#preservation-and-parser-decision)
+
 The supplied brief and policy were read before implementation. Original files, extracted text, detailed private checks and sample results remain in `.private/`, outside Git and Docker build context. This document explains implemented rules; it is not a copy of the source PDFs.
 
 ## Saved requirement investigations

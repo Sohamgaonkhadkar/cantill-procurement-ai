@@ -1,5 +1,7 @@
 # Solution design
 
+The portfolio architecture diagrams cover the evidence pipeline, state machine, approval transaction and deployment isolation. [Portfolio architecture](docs/PORTFOLIO_ARCHITECTURE.md)
+
 Corvo turns employee requests into explainable purchasing recommendations, then turns authorized approvals into durable purchasing records. Recommendations and commitments are deliberately separate: processing the same batch twice must not purchase twice or consume contract ceiling merely because somebody opened a preview.
 
 This document describes implemented behavior. It does not claim an independent assessment score, unrestricted policy interpretation or external supplier fulfillment.

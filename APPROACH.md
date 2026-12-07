@@ -1,5 +1,7 @@
 # Engineering approach and AI disclosure
 
+The portfolio uses deterministic purchasing rules with a bounded model-assisted evidence follow-up. The frozen assessment approach below remains the historical submission record. [Portfolio architecture](docs/PORTFOLIO_ARCHITECTURE.md)
+
 Corvo was built around the assessment's highest-risk requirement: the same frozen application must process an unfamiliar batch under v5.0, accept an amendment as reviewed policy data, and produce a second explainable result without source changes. The interface is an operational client of that engine, not the place where procurement rules live.
 
 ## Corvo 2.0 follow-up

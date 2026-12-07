@@ -1,5 +1,7 @@
 > **Reading the Corvo 2.0 branch?** Start with the current workflow, validation, and deployment notes. [Branch guide](docs/CORVO_2_0.md)
 
+The saved-requirement edition adds catalog-driven clarification, reviewed quotations and a bounded evidence follow-up. [Engineering report](FINAL_ENGINEERING_REPORT.md) · [Architecture diagrams](docs/PORTFOLIO_ARCHITECTURE.md)
+
 <div align="center">
 
 <img src="docs/assets/corvo-banner.svg" alt="Corvo Procurement OS — Every request. A reasoned decision." width="100%" />

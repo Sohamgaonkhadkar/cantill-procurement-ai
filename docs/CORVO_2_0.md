@@ -1,5 +1,7 @@
 # Corvo 2.0 branch guide
 
+For the later release-candidate work, see quotation review, adaptive follow-up, correction and verification in the [engineering report](../FINAL_ENGINEERING_REPORT.md).
+
 The `portfolio/corvo-2` branch contains unified intake, the fictional pump pilot, and a local workflow for investigating saved purchase requirements. The published intake revision is `e5de88b`. The saved-requirement work is a subsequent local revision. [GitHub branch](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai/tree/portfolio/corvo-2)
 
 ## Problems addressed

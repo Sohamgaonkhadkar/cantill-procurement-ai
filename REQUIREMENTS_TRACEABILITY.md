@@ -1,5 +1,7 @@
 # Requirements, implementation and verification
 
+The new report tracks completion and remaining verification for model adaptation, quotations, dated corrections and release isolation. [Current portfolio scope](FINAL_ENGINEERING_REPORT.md#release-readiness)
+
 This matrix maps the supplied assessment requirements to implemented components and executed checks. It is a paraphrased engineering index, not a reproduction of private source documents or an evaluator score. See VALIDATION.md for environment-specific results.
 
 ## Saved requirement workflow

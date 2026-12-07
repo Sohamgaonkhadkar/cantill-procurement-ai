@@ -1,5 +1,7 @@
 # Blind-test readiness audit
 
+This guide applies to the frozen assessment. Portfolio fixtures, evidence and release checks are documented separately. [Portfolio engineering report](FINAL_ENGINEERING_REPORT.md)
+
 Reviewed **18 November 2026** against the original brief, Procurement Policy v5.0 and disclosed worked examples. This is an evidence-based freeze assessment, not an unseen-accuracy guarantee. Original challenge documents, private credentials and rehearsal artifacts are excluded from Git.
 
 > **Historical assessment record.** The checks below describe the frozen assessment release. The Corvo 2.0 branch adds reviewed file and text intake, a cross-run buyer queue and a local investigation pilot. The branch has its own verification notes and deployment status. [Corvo 2.0 branch guide](docs/CORVO_2_0.md) · [Branch verification](VALIDATION.md#corvo-20-branch-checks)

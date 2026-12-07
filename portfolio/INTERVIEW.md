@@ -18,7 +18,18 @@ Preparing the review links to the original Decision X-Ray record. A human approv
 | Why bind the investigation to a requirement? | A requirement can contain multiple original PR lines. Reusing its identity preserves its audit trail and allows the existing commitment ledger to detect duplicates across runs. |
 | Why repeat the reads? | The first checkpoint gathers evidence in separate transactions. Verification reconciles it against the same authoritative inputs, and approval checks that fingerprint again while protecting the affected requirement. |
 | Why keep dates separate? | Request creation selects the effective policy. The proposed order date determines quote expiry and adds a contract availability check. Required delivery tests whether an offer can fulfill the requirement. |
-| What does the LLM contribute today? | The unified intake can use an optional Gemini pass for candidate excerpts from multiple items. The earlier pump demo exposes a separately gated OpenAI planning example. Saved-requirement checks use deterministic tools and structured, approved local evidence. Live model benefit for that flow remains unmeasured. |
+| What does the LLM contribute today? | The unified intake can use an optional Gemini pass for candidate excerpts from multiple items. The saved workflow can use OpenAI to select one allowed follow-up after the first evidence reads. The choice can add cited quotation, policy or delivery findings. The backend retains commercial decisions and can fall back to the same local workflow. The mocked test proves execution changes. Live model benefit remains unmeasured. |
 | What would change for a hosted deployment? | The local portfolio currently enforces a marked, loopback database. A hosted release needs a dedicated isolated data store, hosted workspace configuration, and a release test that confirms assessment data and identities are outside its reach. |
 
 [Architecture](../SOLUTION_DESIGN.md#investigating-a-saved-requirement) · [Earlier pilot evaluation](EVALUATION.md) · [Current validation](../VALIDATION.md)
+
+
+## Debug a stale case
+
+1. Inspect the case revision and state before issuing a command. A different writer can advance the case and return HTTP 409 to the older browser state.
+2. If the checkpoint lease expired, retry from the saved state. A worker that lost the lease cannot overwrite newer data.
+3. If approval returns a freshness conflict, compare the proof of original membership, policy version, reviewed quotation revision and exact commercial fields in the brief.
+4. Correct the delivery date as a scenario to explore feasibility, then submit a corrected requirement through validated intake for purchasing review.
+5. Inspect the audit trail for a quotation review, investigation state change or sourcing commitment. The recorded actor is authorized at the relevant API boundary.
+
+The project uses a single coordinator backed by specialist functions. It does not claim autonomous multi-agent behavior. FastAPI, SQLAlchemy, PostgreSQL and React Query already address the workflow’s required transaction, persistence and client-state concerns. A separate agent framework would add extra execution and troubleshooting paths at the current scale.

@@ -1,5 +1,7 @@
 # Asset credits
 
+Portfolio evidence screens use the same credited interface assets. The benchmark and quotation documents are generated fictional records. [Portfolio engineering report](../FINAL_ENGINEERING_REPORT.md)
+
 All photography and footage in this project is sourced from **Pexels** under the Pexels License.
 
 **Pexels License summary** — free to use for commercial and non-commercial purposes; no
