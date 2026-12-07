@@ -89,3 +89,7 @@ These extensions assist exploration and intake. They do not replace the assessme
 ## Acceptance boundary
 
 A passed test demonstrates the behavior asserted by that test. Fourteen known worked decisions are not a full answer key for the entire sample, and sample-derived rehearsals are not unseen accuracy measurements. Evaluator identities are privately provisioned and restricted from identity administration and bulk data replacement. The blind-test amendment must be reviewed faithfully through the existing policy feature; unsupported wording must not be silently ignored.
+
+## Expanded fictional portfolio evidence
+
+The seed report measures actual table counts, the deterministic ZIP carries an upload manifest, and an API regression checks representative requisition, contract, quotation and policy uploads. [Feature and validation mapping](docs/BANYAN_FORGE_PORTFOLIO.md)

@@ -11487,6 +11487,30 @@
         ],
         "title": "ReviewedQuotation"
       },
+      "RouteTransition": {
+        "properties": {
+          "from_route": {
+            "type": "string",
+            "title": "From Route"
+          },
+          "to_route": {
+            "type": "string",
+            "title": "To Route"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "from_route",
+          "to_route",
+          "lines"
+        ],
+        "title": "RouteTransition"
+      },
       "RunResponse": {
         "properties": {
           "rows": {
@@ -11668,6 +11692,60 @@
         ],
         "title": "Simulation"
       },
+      "SimulationImpact": {
+        "properties": {
+          "total_lines": {
+            "type": "integer",
+            "title": "Total Lines"
+          },
+          "route_transitions": {
+            "items": {
+              "$ref": "#/components/schemas/RouteTransition"
+            },
+            "type": "array",
+            "title": "Route Transitions"
+          },
+          "affected_plants": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Affected Plants"
+          },
+          "affected_categories": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Affected Categories"
+          },
+          "valuation_before": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Valuation Before"
+          },
+          "valuation_after": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Valuation After"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "total_lines",
+          "route_transitions",
+          "affected_plants",
+          "affected_categories",
+          "valuation_before",
+          "valuation_after"
+        ],
+        "title": "SimulationImpact"
+      },
       "SimulationResponse": {
         "properties": {
           "simulation": {
@@ -11688,6 +11766,16 @@
           },
           "comparison": {
             "$ref": "#/components/schemas/ComparisonResponse"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimulationImpact"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": true,

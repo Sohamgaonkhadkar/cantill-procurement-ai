@@ -1,5 +1,7 @@
 from uuid import uuid4
 from copy import deepcopy
+from collections import Counter, defaultdict
+from decimal import Decimal
 from sqlalchemy import select,delete
 from .db import Plant,Item,Supplier,History,Contract,ContractLine,Dataset,Policy,Run,RequirementRecord,Audit,ContractLedger,now
 from .domain import Data,digest,number
@@ -111,3 +113,31 @@ def comparison(before,after):
         business={k:v for k,v in diff.items() if k!='reason'}
         if diff: changes.append({'pr_no':r['pr_no'],'pr_line':r['pr_line'],'business_changed':bool(business),'changes':diff})
     return {'affected_lines':sum(c['business_changed'] for c in changes),'explanation_changes':len(changes),'changes':changes}
+
+def simulation_impact(before, after, data, delta):
+    source = {(line["pr_no"], line["pr_line"]): line for line in before["input"]}
+    output = {(line["pr_no"], line["pr_line"]): line for line in after["rows"]}
+    transitions, plants, categories = Counter(), Counter(), Counter()
+    for change in delta["changes"]:
+        if not change["business_changed"]:
+            continue
+        identity = change["pr_no"], change["pr_line"]
+        plants[source[identity]["plant"]] += 1
+        code = output[identity]["resolved_item_code"]
+        categories[data.items.get(code, {}).get("category") or "Unclassified"] += 1
+        if route := change["changes"].get("route"):
+            transitions[(route["before"] or "Unprocessed", route["after"])] += 1
+
+    def values(result):
+        totals = defaultdict(Decimal)
+        for requirement in result["requirements"]:
+            totals[requirement["route"]] += number(requirement["group_value_inr"])
+        return {route: str(amount) for route, amount in sorted(totals.items())}
+
+    return {
+        "total_lines": len(after["rows"]),
+        "route_transitions": [{"from_route": prior, "to_route": next_, "lines": count}
+                              for (prior, next_), count in sorted(transitions.items())],
+        "affected_plants": dict(plants), "affected_categories": dict(categories),
+        "valuation_before": values(before), "valuation_after": values(after),
+    }

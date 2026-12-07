@@ -83,3 +83,7 @@ The optional LLM acts as a constrained language interface. It proposes structure
 Retrieval runs locally over reviewed, versioned sources. Source metadata, clause/page identifiers, hashes, visibility and effective dates travel with every citation. The isolated fictional demo can use direct Gemini free-tier generation and embeddings after explicit acknowledgment. Live data stays local. Provider outages, quota limits and unsupported grounding preserve a usable local workflow and are reported as fallback states.
 
 The original Arena interface is retained: dark industrial styling, kinetic core, animated navigation and five-stage Decision X-Ray. A 2D evidence view supports direct inspection. Gemini consent and citation controls integrate with Request Studio without changing financial authority. Financial values remain decimal strings, and visual scenes supplement stored backend evidence.
+
+## Banyan Forge demonstration strategy
+
+Generate canonical records and upload examples from one synthetic model, then read them back with the application parsers. [Dataset and demonstration workflow](docs/BANYAN_FORGE_PORTFOLIO.md)

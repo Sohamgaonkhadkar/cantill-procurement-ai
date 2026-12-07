@@ -118,3 +118,19 @@ flowchart LR
 ```
 
 The portfolio app requires its feature flag, dedicated loopback database identity and seed marker. The single-host Compose configuration is designed for Linux host networking and a loopback-only API. The Vercel candidate mode uses a dedicated TLS database, role and schema. [Hosted release procedure](VERCEL_PORTFOLIO.md) No persistent job worker is part of the checkpoint design.
+
+## Fictional data and document generation
+
+```mermaid
+flowchart LR
+    Generate[Fixed-seed generator] --> Validate[Validate relationships, values and dates]
+    Validate --> Marked[Marked local portfolio workspace]
+    Marked --> DB[(Master data, policy, runs and approvals)]
+    DB --> Views[Procurement views and Policy Reactor]
+    Validate --> Files[Demo document generation]
+    Files --> Parse[Application parser checks]
+    Parse --> Kit[Demo ZIP and manifest]
+    DB --> Evidence[Indexed evidence and investigations]
+```
+
+The expansion requires a marked local portfolio database and rejects hosted execution. The seed creates runs, approvals and policy versions through the procurement and policy services. [Banyan Forge setup and validation](BANYAN_FORGE_PORTFOLIO.md)

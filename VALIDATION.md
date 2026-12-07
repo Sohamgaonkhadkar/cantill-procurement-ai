@@ -179,3 +179,7 @@ The final release report records the full GitHub SHA and both Vercel deployment 
 ## Assurance limits
 
 Unseen accuracy is unmeasured. Arbitrary language, unregistered business facts, scanned-document authenticity, exhaustive penetration testing, unlimited hosted capacity, corporate SSO/MFA/recovery and external supplier dispatch are outside this evidence. Optional free services can throttle or cold-start. A human reviewer must still compare each unfamiliar amendment with its executable DSL and inspect consequential route changes.
+
+## Expanded dataset verification
+
+The backend regression passed 355 tests with 4 skipped. A local Chromium smoke check rendered eleven workspace views and the Policy Reactor impact summary. The Standard run populated 12,002 total historical lines and 4,922 total request lines. A repeated seed preserved table counts. The application Policy Reactor endpoint changed 125 lines without creating commitments. [Counts and timings](docs/BANYAN_FORGE_PORTFOLIO.md#observed-standard-database)

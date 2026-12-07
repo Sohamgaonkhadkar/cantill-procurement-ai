@@ -75,3 +75,7 @@ git ls-remote origin refs/heads/portfolio/corvo-2
 A future Vercel update needs explicit approval, deployment-specific configuration for the separate portfolio database, and a hosted revision and workflow check. Reuse of the assessment project or its data is outside this release.
 
 [Hosted release procedure](docs/VERCEL_PORTFOLIO.md)
+
+## Banyan Forge expansion
+
+Standard is verified on a separate local SQLite workspace. The release includes real seed counts, a non-mutating policy comparison, representative upload tests and the reproducible demonstration ZIP. [Implementation and limitations](docs/BANYAN_FORGE_PORTFOLIO.md)

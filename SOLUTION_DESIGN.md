@@ -202,3 +202,7 @@ Source interpretation now records proposed, preserved, unresolved and conflictin
 An additional-approval sourcing rule creates a pending vote record, then waits for a different authenticated reviewer. Only the quorum transaction creates the sourcing action and source commitments. Atomic row and advisory locks coordinate this flow with policy activation and catalog updates. Read-only simulations and immutable exports do not consume ceiling or trigger approvals.
 
 Grouping indexes candidate groups by item, plant and policy version while preserving chronological earliest-anchor selection. Commit approval checks source identities in a set query and reuses one current contract-headroom snapshot. Direct contract retrieval removes client-side register-page scanning. None of these changes alter the original routing thresholds or ranking formula.
+
+## Banyan Forge seed pipeline
+
+The expanded fictional dataset enters Corvo through the existing master-data, policy, evidence, processing and approval services. The architecture diagram shows the workspace marker and the parallel document verification path. [Seed architecture](docs/BANYAN_FORGE_PORTFOLIO.md#how-records-reach-the-application)

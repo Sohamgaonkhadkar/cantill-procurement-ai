@@ -22,7 +22,7 @@ from .domain import Data,read_csv,csv_bytes,INPUT_COLUMNS,digest,number,money,ra
 from .engine import process,select_policy
 from .policy import initial_policy,validate_policy,FACTS,OPS,ROUTES
 from .ingest import pdf_text,extract_contract,validate_contract
-from .service import current_data,execute_run,policies,audit,comparison,save_data
+from .service import current_data,execute_run,policies,audit,comparison,save_data,simulation_impact
 from .security import authenticate,user,require,require_owner,DEMO,configure_sessions,role_of,hash_password,submission_access,registration_enabled,SUBMISSION_PASSWORDS,ROLES
 from .suppliers import preferred
 from .amendments import policy_diff as field_diff
@@ -577,7 +577,9 @@ def simulate_policy(policy_id:str,body:Simulation,actor=Depends(user)):
             ps=[{**x,'status':'active'} for x in old['policy_snapshots'] if x['effective_date']<p.payload['effective_date']]+[{**p.payload,'status':'active'}]
         else:ps=[{**p.payload,'status':'active'}]
         new=process(old['input'],snapshot,ps,policy_id if body.policy_mode=='pinned' else None)
-        return {'simulation':True,'policy_id':policy_id,'base_run_id':body.run_id,'result':new,'comparison':comparison(old,new)}
+        delta=comparison(old,new)
+        return {'simulation':True,'policy_id':policy_id,'base_run_id':body.run_id,'result':new,
+                'comparison':delta,'impact':simulation_impact(old,new,snapshot,delta)}
 @app.post('/api/policies/{policy_id}/deactivate',tags=['Policy Studio'])
 def deactivate_policy(policy_id:str,body:Note,actor=Depends(user)):
     require(actor,'admin')
@@ -622,7 +624,8 @@ def contracts(as_of:date|None=None,offset:int=Query(0,ge=0),limit:int=Query(50,g
 async def upload_contract(file:UploadFile=File(...),actor=Depends(user)):
     consume_rate_limit(actor,'contract-upload',20)
     require(actor,'admin','buyer'); raw=await content(file,{'.pdf'}); source=pdf_text(raw,allow_empty=True)
-    demo = isolated_demo()
+    with Session() as session:
+        demo = isolated_demo() or portfolio_enabled(session)
     if demo: assert_demo_text(source)
     try: proposed=extract_contract(raw, demo=demo); error=None
     except ValueError as exc: proposed=None; error=str(exc)

@@ -158,12 +158,26 @@ class ComparisonResponse(Schema):
     affected_lines:int
     explanation_changes:int
     changes:list[dict]
+class RouteTransition(Schema):
+    from_route: str
+    to_route: str
+    lines: int
+
+class SimulationImpact(Schema):
+    total_lines: int
+    route_transitions: list[RouteTransition]
+    affected_plants: dict[str, int]
+    affected_categories: dict[str, int]
+    valuation_before: dict[str, str]
+    valuation_after: dict[str, str]
+
 class SimulationResponse(Schema):
     simulation:Literal[True]
     policy_id:str
     base_run_id:str
     result:ProcessingResult
     comparison:ComparisonResponse
+    impact:SimulationImpact|None=None
 class ActionResponse(Schema):
     id:str
     run_id:str

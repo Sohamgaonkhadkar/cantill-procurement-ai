@@ -220,3 +220,7 @@ Unsupported amendment wording needs faithful structured authoring and human revi
 ## Hosted portfolio candidate
 
 The portfolio branch includes a TLS-backed Vercel build profile with a dedicated role, database, schema and private sign-in. The production domain serves the portfolio release. The frozen assessment Git branch and its earlier deployment are retained for rollback. [Production site](https://corvo-procurement.vercel.app/) · [Vercel release procedure](docs/VERCEL_PORTFOLIO.md)
+
+## Fictional dataset and interview kit
+
+The Banyan Forge dataset, measured Policy Reactor demonstration, and downloadable ZIP are documented together. [Dataset and kit](docs/BANYAN_FORGE_PORTFOLIO.md)

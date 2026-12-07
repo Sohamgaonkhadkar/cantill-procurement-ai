@@ -1,0 +1,88 @@
+# Banyan Forge fictional procurement portfolio
+
+Banyan Forge Systems is a fictional industrial manufacturer. The generated records use invented supplier names, department assignments and identifiers. The reference date is **1 April 2028**. The fixed seed used for the recorded run is `202812`.
+
+## Reproduce the work
+
+Use a **fresh local database** whose final name is `corvo_portfolio.db`. The expanded seed checks the existing portfolio marker and rejects hosted deployment contexts, unmarked databases and a different seed over an existing expansion. Keep the original assessment and the Vercel portfolio database separate.
+
+```bash
+mkdir -p /tmp/banyan-standard
+export DATABASE_URL=sqlite:////tmp/banyan-standard/corvo_portfolio.db
+export CORVO_PORTFOLIO_ENABLED=true
+.venv/bin/python -m portfolio.bootstrap --with-valve
+.venv/bin/python -m portfolio.seed validate --profile standard --seed 202812
+.venv/bin/python -m portfolio.seed seed --profile standard --seed 202812 --output /tmp/banyan-standard/report.json
+.venv/bin/python -m portfolio.seed kit --profile standard --seed 202812 --output portfolio/demo_documents/Corvo_Procurement_Demo_Kit.zip
+VITE_PORTFOLIO_INVESTIGATIONS=true npm --prefix frontend run build
+.venv/bin/python -m uvicorn backend.api:app --port 3000
+```
+
+Choose `small` for testing, `standard` for an interview, or `large` for scale experiments. All three profiles passed generator validation. Small and Standard were seeded in local SQLite. Running the same seed again preserves counts. A different seed or profile needs a fresh database.
+
+## How records reach the application
+
+```mermaid
+flowchart LR
+  A[Deterministic generator] --> B[Validate identifiers, rates and dates]
+  B --> C[Local fictional workspace marker]
+  C --> D[Existing master-data and quotation services]
+  D --> E[Policy Reactor proposal, review and approval]
+  E --> F[Engine processing and approval services]
+  F --> G[Existing application views]
+  B --> H[Generate documents]
+  H --> I[Read back with application parsers]
+  I --> J[ZIP, manifest and expected outcomes]
+```
+
+Catalog variants and department profiles generate the purchase mix. Supplier categories are explicit and repeat suppliers explain historic price patterns. Recent purchases are weighted more heavily. Historic prices, quantities, dates and correctness are checked against master data. Contracts cover expired, near-expiry, active, exhausted, and future states. Seed approvals use the normal purchasing transaction. They are fictional records.
+
+There are eight additional Policy Reactor versions. BFS-01 through BFS-06 are effective-dated active versions. BFS-07 has been reviewed and approved. BFS-08 is saved as a draft. The program uses the existing proposal, review, approval and activation actions. It indexes valid policy sources for retrieval.
+
+## Observed Standard database
+
+Standard adds 12 plants, 600 items, 160 suppliers, 225 contracts, 1,125 contract lines, 12,000 historical lines, 2,400 requisitions, 4,920 requisition lines, 1,440 quotations and 45 investigation cases. It covers 16 departments and 20 categories with 30 items each. Suppliers include 138 active, 14 inactive and 8 blocked. History is generated over up to 1,095 days with a recent-purchase bias.
+
+The generated contract register includes 38 expired, 38 expiring within 30 days, 38 exhausted, 37 active with ordinary utilization, 37 future and 37 active at 97% of cap.
+
+| Table | Actual rows including base fixtures |
+|---|---:|
+| plants | 13 |
+| items | 603 |
+| suppliers | 167 |
+| contracts | 228 |
+| contract_lines | 1,128 |
+| historical_po_lines | 12,002 |
+| purchase_requisitions | 2,401 |
+| pr_lines | 4,922 |
+| processing_runs | 12 |
+| run_requirements | 4,921 |
+| requirement_pr_membership | 4,922 |
+| policy_versions | 13 |
+| policy_approvals | 7 |
+| knowledge_documents | 2,296 |
+| knowledge_chunks | 2,380 |
+| investigations | 45 |
+| purchase_orders | 27 |
+| sourcing_requests | 18 |
+| approved_pr_lines | 45 |
+| contract_ledger | 21 |
+| audit_events | 130 |
+
+![Policy Reactor impact from the Standard dataset](assets/banyan-policy-impact.png)
+
+The extra knowledge documents include quotation evidence and catalog entries. The first Standard seed took about **43 seconds**. Rerunning the same seed preserved counts. A pinned BFS-01 comparison took about **1.9 seconds** on the repeat run and changed **125 lines**, including 12 RFQ-to-RFP and 3 SPOT_PO-to-RFQ transitions. Commitment count stayed at 45. These are measurements on the local workspace.
+
+Pinned BFS-02 and BFS-06 comparisons against the same run affected 131 and 254 lines, with 36 and 242 processing issues respectively. Those issue counts are part of the simulated policy outcomes. Neither comparison added a commitment. The Bearings, Motors and Hydraulics smoke cases gathered 19, 17 and 17 evidence references respectively and stopped at **Needs evidence**. These cases exercised the review gate without advancing a purchase.
+
+## Demonstrate the portfolio
+
+1. **Intake and approval.** Upload a requisition in Request Studio, check its normalized rows, then process it and open Decision X-Ray. Review the policy and source evidence. Use the buyer role for a deliberate approval.
+2. **Investigation.** Find a pending Bearings, Motors or Hydraulics case. Compare dated offers and rejection reasons. For the curated valve walkthrough use requisition `VALVES-001`, proposed order date `2027-09-20` and `PN40`. The expected recommendation is RFQ at ₹576,000.
+3. **Policy change.** In Policy Reactor choose BFS-01, select run `RUN-35746fe8e1ca724987fe`, select **Selected policy only**, and click **Simulate selected policy**. Compare routes, plants and categories. To demonstrate governance, upload a structured amendment from the ZIP and inspect the draft before starting review.
+
+The kit at [Corvo_Procurement_Demo_Kit.zip](../portfolio/demo_documents/Corvo_Procurement_Demo_Kit.zip) contains **44 upload examples and 12 supporting files**. It includes 14 purchase requests, 10 supplier quotations, eight contracts, nine policy amendments and three negative examples. The supporting files are 10 investigation scenarios, the manifest and instructions. The manifest records parser results or expected negative outcomes. The kit uses CSV, XLSX, DOCX, text PDF, JSON and TXT. Quotation and contract uploads require review in the fictional workspace. Existing contract IDs cannot be approved as new contracts.
+
+## Boundaries and remaining validation
+
+The large profile passed record generation and validation. It has not been seeded or benchmarked end to end. The operating dataset includes 45 approved actions, below the brief's several-hundred target. The saved investigations begin as pending cases. The standard-pack cross-category workflow is separate from held-out AI evaluation. Some examples exercise manual review or conflicting-term detection rather than automatic extraction. Deployment of the expansion was outside this release.

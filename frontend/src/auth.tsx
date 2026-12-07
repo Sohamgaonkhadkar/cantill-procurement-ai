@@ -315,9 +315,7 @@ export function Login() {
                 setError(null);
               }}
             >
-              <option value="role">
-                Controlled role account
-              </option>
+              <option value="role">Controlled role account</option>
               <option value="individual">
                 Individual account / private evaluator
               </option>
@@ -338,7 +336,9 @@ export function Login() {
                 }}
               >
                 <option value="requester">
-                  {portfolioWorkspace && controlledPassword("requester") && !controlledPassword("buyer")
+                  {portfolioWorkspace &&
+                  controlledPassword("requester") &&
+                  !controlledPassword("buyer")
                     ? "Requester · public demo available"
                     : "Requester"}
                 </option>

@@ -17,7 +17,7 @@ Configure these on the candidate deployment at build and runtime.
 | `REQUESTER_PASSWORD`, `BUYER_PASSWORD`, `ADMIN_PASSWORD` | Three distinct private passwords, each at least 15 characters |
 | `AI_EXTERNAL_CALLS_ENABLED`, `CORVO_PORTFOLIO_OPENAI` | `false` during release verification |
 
-Hosted sign-in uses private role passwords. The existing automatic passwords are available only in the marked local fictional profile. Share hosted operational passwords through an approved private channel. Set candidate variables separately from the assessment configuration.
+Hosted Buyer and Admin sign-in uses private role passwords. The live portfolio can enable a separate public fictional Requester via `CORVO_PUBLIC_REQUESTER=true`. Its demo password is autofilled, and it has no Buyer or Admin privileges. The marked local fictional profile retains its local controlled-role options. Share hosted operational passwords through an approved private channel. Set candidate variables separately from the assessment configuration.
 
 The build validates the database URL and actual PostgreSQL role, schema and privileges. It refuses an unmarked nonempty portfolio schema. Migrations and fictional bootstrap commit atomically and can be rerun. The alternate `vercel.portfolio.json` configuration omits the assessment site's demo rewrite.
 
@@ -47,3 +47,5 @@ A local Vercel build or a successful Cloud preview does not establish a hosted d
 On 7 December 2026, Vercel promoted commit `1be4d62180d96a77bb23fc3e2a41db78960a9255` from deployment `dpl_67rwLVGjhMsdM7kLXUQQ1MnsCieV`. Hosting uses a distinct Neon resource and role, with TLS and required channel binding. Public health and OpenAPI checks confirmed the portfolio profile and the intake, investigation and quotation endpoints. Private buyer sign-in and the INR 576,000 valve RFQ passed on both the staged candidate and the public production domain.
 
 The prior assessment deployment `dpl_BmTTVozVzX1v4Ls8QGEWpdL572a6` is retained as the rollback target. [Production site](https://corvo-procurement.vercel.app/)
+
+The requester autofill update is live from deployment `dpl_mmCe1UqYgC9Szs5nkki9nS4PHuNW`. The expanded Banyan Forge data and Policy Reactor changes are local work.

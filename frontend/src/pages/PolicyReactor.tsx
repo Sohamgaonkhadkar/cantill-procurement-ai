@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   PolicyDefinitionSchema,
+  SimulationResponseSchema,
   type PolicyResponse,
   type PolicyDefinition,
 } from "@/api";
@@ -55,6 +56,10 @@ export default function PolicyReactor() {
   >({});
   const [priorityInput, setPriorityInput] = useState("");
   const [result, setResult] = useState<unknown>(null);
+  const [simulationMode, setSimulationMode] = useState<"calendar" | "pinned">(
+    "calendar",
+  );
+  const simulation = SimulationResponseSchema.safeParse(result);
   const [ruleIndex, setRuleIndex] = useState(0);
   const [fact, setFact] = useState("requirement.plant");
   const [op, setOp] = useState("eq");
@@ -710,27 +715,43 @@ export default function PolicyReactor() {
           Before / after batch simulation
         </h2>
         <RunPicker selection={selection} />
+        <label className="field max-w-sm">
+          Simulation mode
+          <select
+            value={simulationMode}
+            onChange={(e) =>
+              setSimulationMode(
+                e.target.value === "pinned" ? "pinned" : "calendar",
+              )
+            }
+          >
+            <option value="calendar">Effective-date calendar</option>
+            <option value="pinned">Selected policy only</option>
+          </select>
+        </label>
         <Button
           disabled={!selected || !selection.runId || busy || unsavedChanges}
           onClick={() =>
             task.mutate(() =>
-              api.simulate(selected!.version, selection.runId, "calendar"),
+              api.simulate(selected!.version, selection.runId, simulationMode),
             )
           }
         >
           Simulate selected policy
         </Button>
         <p className="text-sm text-lavender">
-          Simulation uses the dated policy calendar: earlier requests retain
-          their captured earlier policy. It does not activate the draft or
-          reserve contract headroom. Batch Lab also provides pinned historical
-          processing as a separate mode.
+          Calendar mode keeps captured policies for requests before the selected
+          effective date. Selected-policy mode checks every line against the
+          chosen policy and its effective date. Simulation is read-only.
         </p>
       </section>
       {task.error ? <ErrorBlock error={task.error} /> : null}
       {result ? (
         <section className="surface-dark p-5" role="status">
           <h2 className="text-mint">Server result</h2>
+          {simulation.success && simulation.data.impact ? (
+            <SimulationSummary response={simulation.data} />
+          ) : null}
           <Json
             value={result}
             label="Validation / simulation / governance result"
@@ -740,6 +761,51 @@ export default function PolicyReactor() {
     </Page>
   );
 }
+function SimulationSummary({
+  response,
+}: {
+  response: import("@/api").SimulationResponse;
+}) {
+  const impact = response.impact;
+  if (!impact) return null;
+  return (
+    <div className="my-4 space-y-4">
+      <h3 className="font-display text-xl">Policy impact</h3>
+      <p>
+        {response.comparison.affected_lines} of {impact.total_lines} lines
+        changed.
+      </p>
+      {impact.route_transitions.length ? (
+        <ul className="space-y-1" aria-label="Route transitions">
+          {impact.route_transitions.map((change) => (
+            <li key={`${change.from_route}-${change.to_route}`}>
+              {change.from_route} → {change.to_route} · {change.lines}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No procurement routes changed.</p>
+      )}
+      {Object.keys(impact.affected_categories).length ? (
+        <p>
+          Affected categories ·{" "}
+          {Object.entries(impact.affected_categories)
+            .map(([category, count]) => `${category} (${count})`)
+            .join(", ")}
+        </p>
+      ) : null}
+      {Object.keys(impact.affected_plants).length ? (
+        <p>
+          Affected plants ·{" "}
+          {Object.entries(impact.affected_plants)
+            .map(([plant, count]) => `${plant} (${count})`)
+            .join(", ")}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function RuleCircuit({
   policy,
   selected,

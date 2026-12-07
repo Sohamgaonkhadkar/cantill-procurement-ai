@@ -58,3 +58,7 @@ Run `.venv/bin/python -m portfolio.evaluate_saved --output /tmp/corvo-saved-eval
 The 30 cases cover six categories crossed with valid delivery, late delivery, expiry, unconfirmed delivery and supplier blocking. This is a regression benchmark with families of related cases. It passed **30 of 30** in the recorded run, with a 125.5 ms median, zero model calls and zero commitments. The existing pump evaluation remains the separate historical benchmark.
 
 The SDK-stub evaluation in the investigation tests compares two evidence follow-ups for the same fictional procurement decision. It checks the selected tool and both fallback paths. A live comparison requires explicit approval and a server-side credential and can be run with `portfolio.evaluate_live`. Live accuracy, quality, reliability and cost remain unmeasured. [Implementation and verification](../FINAL_ENGINEERING_REPORT.md#model-contribution-and-evaluation)
+
+## Isolation from operational demonstration fixtures
+
+The Banyan Forge expansion uses its own marker and local database. The saved-case and held-out evaluation fixtures use independent databases. [Evaluation boundary](../docs/BANYAN_FORGE_PORTFOLIO.md#boundaries-and-remaining-validation)

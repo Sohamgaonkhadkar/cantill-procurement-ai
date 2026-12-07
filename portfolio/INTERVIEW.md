@@ -33,3 +33,7 @@ Preparing the review links to the original Decision X-Ray record. A human approv
 5. Inspect the audit trail for a quotation review, investigation state change or sourcing commitment. The recorded actor is authorized at the relevant API boundary.
 
 The project uses a single coordinator backed by specialist functions. It does not claim autonomous multi-agent behavior. FastAPI, SQLAlchemy, PostgreSQL and React Query already address the workflow’s required transaction, persistence and client-state concerns. A separate agent framework would add extra execution and troubleshooting paths at the current scale.
+
+## Expanded Banyan Forge walkthrough
+
+Use the ZIP and follow the intake, valve investigation and governed amendment sequences. [Interview walkthrough](../docs/BANYAN_FORGE_PORTFOLIO.md#demonstrate-the-portfolio)

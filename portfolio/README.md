@@ -136,3 +136,7 @@ A hosted portfolio release needs a separate fictional deployment and authenticat
 The optional `portfolio/compose.yaml` is intended for a single Linux host. Set `CORVO_PORTFOLIO_DB_PASSWORD`, `CORVO_PORTFOLIO_SESSION_SECRET` and `CORVO_PORTFOLIO_DATABASE_URL` through that host’s private environment. The URL must reach the separate `corvo_portfolio` database at loopback port `55435`. Start `docker compose -f portfolio/compose.yaml up --build -d` and check `curl --fail http://127.0.0.1:3000/health`. Bootstrap migrates the dedicated database and installs synthetic fixtures before serving. The API listens on loopback. Place any authorized remote preview behind authentication and keep this database separate from assessment resources.
 
 Record the image revision and take a database backup before updating. Roll back by redeploying the previous tested image against the compatible schema, or restore the pre-release backup to a newly isolated database if compatibility requires it. The current Vercel assessment project is a separate release.
+
+## Expanded local workspace
+
+Bootstrap a new named database and choose Small, Standard, or Large. Use the instructions to build or extract the demonstration package. [Setup and walkthrough](../docs/BANYAN_FORGE_PORTFOLIO.md)

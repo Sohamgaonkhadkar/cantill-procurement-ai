@@ -132,3 +132,7 @@ Numeric resource bounds: financial arithmetic uses Decimal precision 64. Inputs 
 ## Blind-test amendment A1 interpretation (19 November 2026)
 
 Amendment A1 specifically reduces the Packaging limit in spot rule 5.4. I interpret its sourcing instruction within that amended spot path, while retaining the original first-match emergency rule 5.3 and eligible-contract precedence under 5.2, because the amendment leaves other clauses unchanged. This distinction affects a Packaging emergency requirement in the blind batch. In contrast, A3 expressly overrides emergency and spot eligibility for qualifying CHK1 Electrical Spares, immediately after the contract rule. Policy 5.1 is effective from 1 December 2026; earlier PRs retain the dated v5.0 rules. These are policy-data interpretations made through the existing policy workflow; no application code was changed.
+
+## Expanded data stays in local fixtures
+
+The expanded seed uses fixed profiles and an immutable configuration marker. Policy versions and purchasing actions use existing governance paths. [Fictional data design](docs/BANYAN_FORGE_PORTFOLIO.md)
