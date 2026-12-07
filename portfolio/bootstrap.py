@@ -36,7 +36,7 @@ def main(*, with_valve=False):
     hosted = hosted_portfolio_requested()
     if hosted:
         # Validates separate credentials before migration.
-        from backend import security  # noqa: F401
+        from backend.security import seed_portfolio_guest
 
     engine, factory = connect()
     config = Config("alembic.ini")
@@ -49,6 +49,7 @@ def main(*, with_valve=False):
                     require_empty_or_marked(connection, session)
                     command.upgrade(config, "head")
                     seed_fixtures(session, with_valve)
+                    seed_portfolio_guest(session)
                     session.commit()
         else:
             command.upgrade(config, "head")

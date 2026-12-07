@@ -316,11 +316,7 @@ export function Login() {
               }}
             >
               <option value="role">
-                {(portfolioWorkspace && Boolean(roleOptions?.roles.length)) ||
-                options.data?.workspace_mode === "demo" ||
-                routedDemo
-                  ? "Controlled role account · automatic password"
-                  : "Controlled role account · private password"}
+                Controlled role account
               </option>
               <option value="individual">
                 Individual account / private evaluator
@@ -341,7 +337,11 @@ export function Login() {
                   setError(null);
                 }}
               >
-                <option value="requester">Requester</option>
+                <option value="requester">
+                  {portfolioWorkspace && controlledPassword("requester") && !controlledPassword("buyer")
+                    ? "Requester · public demo available"
+                    : "Requester"}
+                </option>
                 <option value="buyer">Buyer</option>
                 <option value="admin">Admin</option>
               </select>

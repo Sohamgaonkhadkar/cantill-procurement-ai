@@ -14,6 +14,17 @@ SECRET=os.getenv('SESSION_SECRET') or secrets.token_hex(32)
 DEMO=os.getenv('DEMO_MODE','true').lower()=='true' and not bool(os.getenv('VERCEL'))
 ROLES={'requester','buyer','admin'}
 SUBMISSION_PASSWORDS={'requester':'corvo-requester-demo'}
+PORTFOLIO_GUEST_ID = "portfolio-public-requester"
+PORTFOLIO_GUEST_PASSWORD = "corvo-portfolio-demo"
+
+
+def seed_portfolio_guest(session):
+    if not hosted_portfolio_requested() or not portfolio_enabled(session):
+        return
+    if session.get(User, PORTFOLIO_GUEST_ID) is None:
+        session.add(User(id=PORTFOLIO_GUEST_ID, role="requester", payload={
+            "type": "portfolio_guest", "name": "Fictional demo requester",
+        }))
 
 def submission_access():
     return not hosted_portfolio_requested() and (isolated_demo() or (DEMO and not os.getenv('VERCEL') and os.getenv('SUBMISSION_ACCESS','false').lower()=='true'))
@@ -22,7 +33,15 @@ def public_passwords():
     return DEMO_PASSWORDS if isolated_demo() else SUBMISSION_PASSWORDS
 
 def portfolio_role_passwords(session):
-    return PORTFOLIO_ROLE_PASSWORDS if DEMO and not hosted_portfolio_requested() and not isolated_demo() and portfolio_enabled(session) else {}
+    if not portfolio_enabled(session):
+        return {}
+    if hosted_portfolio_requested():
+        guest = session.get(User, PORTFOLIO_GUEST_ID)
+        return {"requester": PORTFOLIO_GUEST_PASSWORD} if (
+            os.getenv("CORVO_PUBLIC_REQUESTER") == "true" and guest and guest.role == "requester"
+            and guest.payload.get("type") == "portfolio_guest" and guest.payload.get("enabled", True)
+        ) else {}
+    return PORTFOLIO_ROLE_PASSWORDS if DEMO and not isolated_demo() else {}
 
 def registration_enabled():
     return not hosted_portfolio_requested() and os.getenv('PUBLIC_REGISTRATION','false').lower()=='true' and (DEMO or isolated_demo())
@@ -34,7 +53,7 @@ def account_allowed(account):
 if hosted_portfolio_requested():
     passwords = [os.getenv(role.upper() + "_PASSWORD", "") for role in sorted(ROLES)]
     if (len(os.getenv("SESSION_SECRET", "")) < 32 or len(set(passwords)) != len(ROLES)
-            or any(len(password) < 15 or password in PORTFOLIO_ROLE_PASSWORDS.values() for password in passwords)):
+            or any(len(password) < 15 or password in (*PORTFOLIO_ROLE_PASSWORDS.values(), PORTFOLIO_GUEST_PASSWORD) for password in passwords)):
         raise RuntimeError("Configure a separate session secret and three private hosted portfolio passwords")
 if not DEMO and (not os.getenv('SESSION_SECRET') or any(not os.getenv(r.upper()+'_PASSWORD') for r in ROLES)):
     raise RuntimeError('Production requires SESSION_SECRET and all three role passwords')
@@ -98,8 +117,13 @@ def authenticate(name,password):
             if (account and account.role==name and account.payload.get('type')=='controlled_demo_account'
                     and name in PORTFOLIO_ROLE_PASSWORDS
                     and hmac.compare_digest(password.encode(),PORTFOLIO_ROLE_PASSWORDS[name].encode())
-                    and name in portfolio_role_passwords(s)):
+                    and not hosted_portfolio_requested() and name in portfolio_role_passwords(s)):
                 valid=True
+            if (name == "requester" and hosted_portfolio_requested()
+                    and hmac.compare_digest(password.encode(), PORTFOLIO_GUEST_PASSWORD.encode())
+                    and "requester" in portfolio_role_passwords(s)):
+                account = s.get(User, PORTFOLIO_GUEST_ID)
+                valid = True
             if not account or account.payload.get('enabled',True) is False or not valid or not account_allowed(account):
                 throttle.failures+=1
                 failure=HTTPException(401,'Invalid credentials')
