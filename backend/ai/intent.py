@@ -5,7 +5,7 @@ from copy import deepcopy
 import re
 from ..domain import number
 from ..chat import parse_message
-from ..matching import resolve,normalize,specs,model_tokens
+from ..matching import resolve,normalize,specs,model_tokens,mentioned_specifications,missing_specifications
 from .schemas import IntentPlan
 
 QUESTION_INTENTS={'policy_question','contract_question','supplier_question','decision_explanation','general_procurement_question'}
@@ -151,6 +151,22 @@ def validate_updates(state,plan,message,data):
         else:state.pop('item_code',None);warnings.append('Select exactly one catalog item for this draft')
     return validate_draft(state,data),warnings
 
+def update_specifications(previous, state, message, data):
+    code = state.get("item_code")
+    item = data.items.get(code, {})
+    confirmed = dict(previous.get("technical_specifications", {})) if previous.get("item_code") == code else {}
+    for field, options in mentioned_specifications(item, message).items():
+        if len(options) == 1:
+            confirmed[field] = options[0]
+        else:
+            confirmed.pop(field, None)
+    if confirmed:
+        state["technical_specifications"] = confirmed
+    else:
+        state.pop("technical_specifications", None)
+    return validate_draft(state, data)
+
+
 def validate_draft(state,data):
     state=deepcopy(state);state.setdefault('description','')
     code=state.get('item_code')
@@ -171,5 +187,11 @@ def validate_draft(state,data):
     needed=['item_code','quantity','plant','need_by_date','urgency']
     if state.get('item_code')=='NEW':needed+=['uom','estimated_unit_price']
     state['missing_fields']=[field for field in needed if not state.get(field)]
-    state['ready']=not state['missing_fields']
+    unresolved = missing_specifications(data.items.get(state.get("item_code"), {}),
+                                        state.get("technical_specifications", {}))
+    if unresolved:
+        state["missing_specifications"] = unresolved
+    else:
+        state.pop("missing_specifications", None)
+    state['ready']=not state['missing_fields'] and not unresolved
     return state

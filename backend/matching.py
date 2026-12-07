@@ -12,7 +12,7 @@ def normalize(text):
     text=re.sub(r'(?<!\w)(\d+\.\d+)(?=\s*(?:inch|mm|cm|kg|kw|hp|sqmm)\b)',lambda m:format(Decimal(m[1]).normalize(),'f'),text)
     for a,b in {'brg':'bearing','pneu':'pneumatic','hyd':'hydraulic','assy':'assembly','ss':'stainless steel','ms':'mild steel','dia':'diameter','wldg':'welding','welding rod':'welding electrode'}.items():
         text=re.sub(r'\b'+a+r'\b',b,text)
-    text=re.sub(r'\b(bearing|glove|cylinder|bolt|nut|washer|hose)s\b',r'\1',text)
+    text=re.sub(r'\b(bearing|glove|cylinder|bolt|nut|washer|hose|valve)s\b',r'\1',text)
     text=re.sub(r'\b(urgent|repeat|as per sample|for maintenance)\b',' ',text)
     text=re.sub(r'(?<=\d)\s*x\s*(?=\d)','x',text)
     text=re.sub(r'[^a-z0-9./]+',' ',text)
@@ -58,3 +58,33 @@ def resolve(code,description,uom,items):
         return 'NEW',dict(evidence,classification='ambiguous_catalog' if candidates[0][2] else 'partial_catalog',confidence=0,error='Ambiguous or incomplete item match; select a master item explicitly')
     if unit_conflicts:return 'NEW',dict(evidence,classification='unit_conflict',unit_conflict_candidates=unit_conflicts,confidence=0,error='Catalog specification matches but UoM differs; confirm the catalog unit before processing')
     return 'NEW',dict(evidence,classification='new_item',confidence=0)
+
+
+def catalog_specifications(item):
+    return item.get("investigation_specifications", {})
+
+
+def mentioned_specifications(item, text):
+    matches = {}
+    for field, options in catalog_specifications(item).items():
+        positive = []
+        for option in options:
+            token = re.escape(option)
+            found = re.search(r"(?<![\w-])" + token + r"(?![\w-])", text, re.I)
+            excluded = re.search(r"\b(?:not|exclude|without)\s+" + token + r"(?![\w-])", text, re.I)
+            if found and not excluded:
+                positive.append(option)
+        if positive:
+            matches[field] = positive
+    return matches
+
+
+def missing_specifications(item, confirmed):
+    return {field: options for field, options in catalog_specifications(item).items()
+            if confirmed.get(field) not in options}
+
+
+def specification_description(description, confirmed):
+    if not confirmed:
+        return description
+    return description + " · " + ", ".join(f"{field}: {value}" for field, value in confirmed.items())

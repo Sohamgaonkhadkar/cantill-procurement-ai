@@ -4,6 +4,9 @@ from copy import deepcopy
 from backend import db
 from backend.ai.knowledge import index_policy, store_document
 from backend.investigations import fixtures as fx
+from backend.investigations.workflow import external_fixture_key
+from backend.domain import digest
+from sqlalchemy import select
 from backend.service import execute_run
 
 ITEM = "FICTIONAL-CONTROL-VALVE"
@@ -14,6 +17,7 @@ POLICY = "PORT-VALVES-2027.1"
 def save_quote(session, supplier, price, expiry, *, delivery="2027-10-12", owner=None):
     offer = {"supplier_id": supplier, "item_code": ITEM, "unit_price": price, "quantity": "120",
              "delivery": delivery, "validity": expiry, "confirmed": delivery is not None,
+             "issued": "2027-09-16", "unit": "NOS", "currency": "INR",
              "specifications": {"pressure rating": "PN40"}}
     return store_document(
         session, f"valve-fixture:{supplier}:{owner or 'workspace'}", f"Fictional valve quote {supplier}",
@@ -45,9 +49,11 @@ def seed(session):
     payload["parameters"]["excluded_supplier_ids"] = ["VALVE-B"]
     session.add(db.Policy(id=POLICY, status="active", payload=payload))
     index_policy(session, payload, "active")
-    save_quote(session, "VALVE-A", "4800", "2027-10-11")
-    save_quote(session, "VALVE-B", "3900", "2027-10-11")
-    save_quote(session, "VALVE-C", "4400", "2027-09-18")
+    workspace_quotes = [
+        save_quote(session, "VALVE-A", "4800", "2027-10-11"),
+        save_quote(session, "VALVE-B", "3900", "2027-10-11"),
+        save_quote(session, "VALVE-C", "4400", "2027-09-18"),
+    ]
     save_quote(session, "VALVE-A", "1", "2027-10-11", owner="admin")
     base = {
         "pr_no": PR, "pr_line": "1", "created_at": "2027-09-16T09:00:00",
@@ -63,6 +69,13 @@ def seed(session):
         raise ValueError("The fictional valve fixture did not consolidate into one requirement")
     source = {"run_id": run["id"], "requirement_id": run["requirements"][0]["id"],
               "proposed_order_date": "2027-09-20"}
+    chunks = session.scalars(select(db.KnowledgeChunk).where(
+        db.KnowledgeChunk.document_id.in_([doc.id for doc in workspace_quotes]),
+    ))
+    session.add(db.Dataset(id=external_fixture_key(source["run_id"], source["requirement_id"]), payload={
+        "lines_hash": digest(run["requirements"][0]["lines"]), "policy": POLICY,
+        "quotes": {chunk.id: chunk.content_hash for chunk in chunks},
+    }))
     session.add(db.Dataset(id="portfolio-valve-fixture", payload=source))
     return source
 

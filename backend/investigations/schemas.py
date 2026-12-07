@@ -44,6 +44,7 @@ class InvestigationOption(BaseModel):
     unit_price: str
     total: str
     remaining: str | None
+    currency: str | None = None
     date: str
     evidence: list[str]
 
@@ -92,6 +93,7 @@ class InvestigationRequirement(InvestigationHandoff):
     request_date: str
     proposed_order_date: str
     need_by_date: str
+    original_need_by_date: str | None = None
     approval_status: str
     specifications: dict[str, str]
 
@@ -116,7 +118,9 @@ class InvestigationResponse(BaseModel):
     need_by_date: str
     quantity: int | str
     source: InvestigationRequirement | None
+    objective: Literal["review_options", "explain_policy", "verify_delivery"]
     clarification: InvestigationClarification | None
+    specification_options: dict[str, list[str]]
     status: InvestigationStatus
     attempts: int
     outstanding: list[str]

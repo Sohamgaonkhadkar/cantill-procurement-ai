@@ -1,4 +1,4 @@
-"""Optional planning adapter; the egress payload is built entirely from source code."""
+"""Allowlisted optional follow-up selection for reviewed fictional evidence."""
 from decimal import Decimal
 import json
 import os
@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict
 from ..ai.budget import BudgetExceeded, failed, reserve, settle
 from ..ai.provider import ProviderResult, ProviderUnavailable, _strict_schema
 from ..ai.safety import safe_provider_error
-from .fixtures import QUESTION, VERSION
 
 TOOL_NAMES = ("policy_and_contract_evidence", "sourcing_comparison")
 MODEL = "gpt-4.1-mini"
@@ -19,18 +18,22 @@ OUTPUT_RATE = Decimal("0.0000016")
 MAX_OUTPUT_TOKENS = 90
 
 
+Objective = Literal["review_options", "explain_policy", "verify_delivery"]
+Followup = Literal["quote_lifecycle", "policy_boundary", "delivery_readiness", "none"]
+
+
 class InvestigationPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    first_tool: Literal["policy_and_contract_evidence", "sourcing_comparison"]
-    lead_with: Literal["policy", "valuation"]
+    followup: Followup
 
 
-class DeterministicProvider:
-    def structured(self):
-        return ProviderResult(
-            InvestigationPlan(first_tool=TOOL_NAMES[0], lead_with="policy"),
-            "deterministic-pump-planner-v1", 0, 0, 0,
-        )
+def local_plan(objective, options):
+    preferred = {
+        "review_options": "quote_lifecycle",
+        "explain_policy": "policy_boundary",
+        "verify_delivery": "delivery_readiness",
+    }[objective]
+    return preferred if preferred in options else "none"
 
 
 class OpenAIProvider:
@@ -38,18 +41,18 @@ class OpenAIProvider:
         self.factory = factory
         self.actor = actor
 
-    def structured(self, deadline):
+    def structured(self, deadline, objective, options):
         key = os.getenv("OPENAI_API_KEY")
         if os.getenv("CORVO_PORTFOLIO_OPENAI") != "true" or not key:
             raise ProviderUnavailable("External portfolio planning is unavailable")
         from openai import OpenAI
 
-        # User content, request/actor identifiers, retrieval, mutable records,
-        # previous turns, source text, and headers cannot enter this payload.
+        # The caller checked provenance before projecting this closed enum-only payload.
         messages = [
-            {"role": "system", "content": "Plan read-only evidence collection for the built-in fictional procurement exercise. "
-             "Select the first tool and whether policy or valuation should appear first. Both tools always run."},
-            {"role": "user", "content": json.dumps({"fixture": VERSION, "question": QUESTION, "tools": TOOL_NAMES})},
+            {"role": "system", "content": "Select one available follow-up evidence analysis consistent with the fictional review objective. "
+             "Policy boundary compares request and order-date policies. Quote lifecycle examines offer dates and revisions. "
+             "Delivery readiness examines fulfillment evidence. Select none if no follow-up fits."},
+            {"role": "user", "content": json.dumps({"objective": objective, "available_followups": options})},
         ]
         reservation = reserve(self.factory, self.actor, len(json.dumps(messages).encode()), MAX_OUTPUT_TOKENS,
                               INPUT_RATE, OUTPUT_RATE, MODEL)
@@ -91,27 +94,31 @@ class InvalidPlan(ProviderUnavailable):
         super().__init__("Invalid structured plan")
 
 
-def choose(factory, actor, *, deadline, external, acknowledged, simulate_failure=False):
+def choose(factory, actor, *, deadline, objective, options, external, approved, simulate_failure=False):
     started = monotonic()
+    followup = local_plan(objective, options)
+    model = "deterministic-followup-v1"
     input_tokens = output_tokens = 0
     mode = status = "deterministic"
-    if not external and not simulate_failure:
-        result = DeterministicProvider().structured()
-    else:
-        mode = "simulated" if simulate_failure else "actual_requested"
+    if simulate_failure:
+        mode, status = "simulated", "unavailable_local_fallback"
+    elif external and not approved:
+        mode, status = "blocked", "unverified_provenance_local_fallback"
+    elif external:
+        mode = "actual_requested"
         try:
-            if simulate_failure or not acknowledged:
-                raise ProviderUnavailable("No eligible external provider")
-            result = OpenAIProvider(factory, actor).structured(deadline)
-            mode, status = "actual", "completed"
+            result = OpenAIProvider(factory, actor).structured(deadline, objective, options)
             input_tokens, output_tokens = result.input_tokens, result.output_tokens
+            if result.value.followup not in options:
+                status = "unsupported_followup_local_fallback"
+            else:
+                mode, status, followup, model = "actual", "completed", result.value.followup, result.model
         except (ProviderUnavailable, BudgetExceeded) as error:
             status = "unavailable_local_fallback"
             input_tokens = getattr(error, "input_tokens", 0)
             output_tokens = getattr(error, "output_tokens", 0)
-            result = DeterministicProvider().structured()
-    return result.value, {
-        "mode": mode, "status": status, "model": result.model,
+    return followup, {
+        "mode": mode, "status": status, "model": model,
         "input_tokens": input_tokens, "output_tokens": output_tokens,
         "cost_usd": str(input_tokens * INPUT_RATE + output_tokens * OUTPUT_RATE) if input_tokens or output_tokens else "0",
         "usage_known": mode != "actual_requested" or bool(input_tokens or output_tokens),

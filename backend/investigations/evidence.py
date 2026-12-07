@@ -1,4 +1,4 @@
-"""Scoped tools and deterministic reconciliation for the pump workflow."""
+"""Scoped evidence reads and deterministic commercial reconciliation."""
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
@@ -31,6 +31,11 @@ class Quote(BaseModel):
     quantity: Decimal = Field(gt=0)
     delivery: date | None = None
     validity: date | None = None
+    issued: date | None = None
+    quote_id: str | None = None
+    revision: int | None = None
+    unit: str | None = None
+    currency: str | None = None
     confirmed: bool = False
     specifications: dict[str, str] = Field(default_factory=dict)
 
@@ -130,10 +135,11 @@ def policy_contract_tool(session, actor, scenario, item, data, policy):
             contract = by_contract.get(doc.payload.get("contract_id"))
             if contract and chunk.payload.get("section") == "validated terms":
                 core = {key: contract[key] for key in ("contract_id", "supplier_id", "start_date", "end_date", "value_cap", "lines")}
+                if "delivery_within_validity" in contract:
+                    core["delivery_within_validity"] = contract["delivery_within_validity"]
                 line = next((line for line in contract["lines"] if line["item_code"] == item), None)
                 if line and doc.source_hash == digest(core):
-                    terms = {"supplier_id": contract["supplier_id"], "item_code": item,
-                             "end_date": contract["end_date"], "rate": line["rate"], "value_cap": contract["value_cap"]}
+                    terms = contract_terms(contract, line, generic=True)
         if terms.get("item_code") == item:
             contracts.setdefault(doc.payload["contract_id"], []).append({
                 "terms": terms, "source": document_evidence(chunk, doc),
@@ -141,6 +147,7 @@ def policy_contract_tool(session, actor, scenario, item, data, policy):
     return {
         "policy": policy["version"], "effective_date": policy["effective_date"], "policy_hash": digest(policy),
         "policy_references": references, "contract_references": contracts,
+        "delivery_within_validity": policy["parameters"].get("contract_requires_delivery_within_validity", False),
     }
 
 
@@ -168,6 +175,7 @@ def sourcing_tool(session, actor, scenario, row, data, policy):
                 quotes.append({"quote": terms, "source": document_evidence(chunk, doc)})
     return {
         "policy": policy["version"], "policy_hash": digest(policy), "decision": decision,
+        "category": data.items.get(row["item_code"], {}).get("category"),
         "suppliers": data.suppliers, "quotes": quotes,
         "contracts": {contract["contract_id"]: contract for contract in data.contracts
                       if any(line["item_code"] == row["item_code"] for line in contract["lines"])},
@@ -204,6 +212,79 @@ def collect(session, actor, scenario, row):
     }
 
 
+def followups(outputs):
+    sourcing = outputs["sourcing_comparison"]
+    eligible = ["policy_boundary", "none"]
+    if sourcing["quotes"]:
+        eligible.extend(["quote_lifecycle", "delivery_readiness"])
+    return eligible
+
+
+def followup_evidence(session, actor, scenario, name, outputs):
+    """Perform a bounded contextual read using server-selected, already authorized inputs."""
+    if name == "policy_boundary":
+        current = outputs["policy_and_contract_evidence"]
+        try:
+            result = read_in_session(session, actor, "get_active_policy", {"as_of_date": scenario.order_date})["result"]["policy"]
+        except ValueError:
+            return None
+        clause = next(iter(documents(session, actor, scenario, kind="policy", version=current["policy"])), None)
+        sources = [] if not clause else [document_evidence(*clause)]
+        record = record_evidence(result["version"], "Policy calendar comparison", {
+            "request_date": scenario.as_of, "request_policy": current["policy"],
+            "proposed_order_date": scenario.order_date, "order_date_policy": result["version"],
+            "order_policy_effective_date": result["effective_date"],
+        })
+        return (f"The proposed order date falls under policy {result['version']}. "
+                f"The saved request is evaluated under policy {current['policy']}.", [record, *sources])
+
+    sourcing = outputs["sourcing_comparison"]
+    if name not in {"quote_lifecycle", "delivery_readiness"}:
+        return None
+    # These facts come from the same repeatable snapshot checked for the main brief.
+    # Limit the optional explanation and do not accept model-selected identifiers.
+    quotes = sourcing["quotes"][:12]
+    if name == "quote_lifecycle":
+        fields = ("quote_id", "revision", "issued", "validity")
+        heading = "Quotation issue, expiry, and revision"
+        statement = "Quotation dates and revisions were checked against the proposed order date."
+    else:
+        fields = ("quantity", "delivery", "confirmed")
+        heading = "Offer fulfillment evidence"
+        statement = "Supplier delivery confirmations and offered quantities were compared with the requested delivery."
+    record = record_evidence(scenario.source["requirement_id"], heading, {
+        "proposed_order_date": scenario.order_date, "required_delivery": scenario.source["need_by_date"],
+        "offers": [{"source_id": entry["source"]["id"], **{key: entry["quote"][key] for key in fields}} for entry in quotes],
+    })
+    return statement, [record, *(entry["source"] for entry in quotes)]
+
+
+def contract_terms(contract, line, *, generic):
+    terms = {"supplier_id": contract["supplier_id"], "item_code": line["item_code"],
+             "end_date": contract["end_date"], "rate": line["rate"], "value_cap": contract["value_cap"]}
+    if generic:
+        terms.update(delivery_within_validity=contract.get("delivery_within_validity"),
+                     delivery_commitment=line.get("delivery_commitment"))
+    return terms
+
+
+def contract_delivery(source, contract, line, *, policy_requires_coverage):
+    order, deadline = source["proposed_order_date"], source["need_by_date"]
+    if not contract["start_date"] <= order <= contract["end_date"]:
+        return "rejected", "Contract does not cover the proposed order date"
+    if source["specifications"]:
+        return "unresolved", "Contract evidence does not confirm the required specifications"
+    commitment = line.get("delivery_commitment")
+    if not commitment:
+        return "unresolved", "Contract terms do not establish a confirmed delivery commitment"
+    scheduled = commitment["date"]
+    if not order <= scheduled <= deadline or number(commitment["quantity"]) < number(source["quantity"]):
+        return "rejected", "Contract delivery commitment does not cover the requested quantity and dates"
+    if (contract.get("delivery_within_validity") or policy_requires_coverage) and scheduled > contract["end_date"]:
+        return "rejected", "Confirmed delivery falls after contractual or policy validity"
+    return "eligible", "Contract terms, commitment, and headroom support the planned purchase"
+
+
 def build_brief(outputs):
     policy = outputs["policy_and_contract_evidence"]
     sourcing = outputs["sourcing_comparison"]
@@ -231,6 +312,8 @@ def build_brief(outputs):
     if source:
         original = record_evidence(source["requirement_id"], "Original purchase requirement", sourcing["original"] | source)
         findings.append({"text": "The brief is linked to the saved purchase requirement.", "evidence": refs(original)})
+        if source["need_by_date"] != source.get("original_need_by_date", source["need_by_date"]):
+            issue("requirement_delivery_changed", "The delivery change is a scenario. Submit the corrected purchase request before preparing purchasing review.", original)
         if signature(decision) != sourcing["original"]:
             issue("requirement_decision_changed", "The current engine decision differs from the saved decision. Reprocess the requirement before preparing review.", original, engine)
     rule = next((entry["rule"] for entry in decision["evidence"]["rule_trace"] if entry["matched"]), None)
@@ -251,36 +334,39 @@ def build_brief(outputs):
         key = candidate["contract_id"]
         contract = sourcing["contracts"][key]
         line = next(line for line in contract["lines"] if line["item_code"] == decision["item_code"])
-        expected = {"supplier_id": contract["supplier_id"], "item_code": line["item_code"],
-                    "end_date": contract["end_date"], "rate": line["rate"], "value_cap": contract["value_cap"]}
+        expected = contract_terms(contract, line, generic=bool(source))
         records = policy["contract_references"].get(key, [])
         compatible = len(records) == 1 and records[0]["terms"] == expected
         live = record_evidence(key, "Contract record and current ledger availability", {
             **candidate, "start_date": contract["start_date"], "end_date": contract["end_date"],
             "value_cap": contract["value_cap"], "consumed_value": contract["consumed_value"],
+            **({"delivery_within_validity": expected["delivery_within_validity"],
+                "delivery_commitment": expected["delivery_commitment"]} if source else {}),
         })
         supplier = sourcing["suppliers"][candidate["supplier_id"]]
         status = "eligible" if candidate["usable"] and compatible else "rejected"
         reason = candidate["rejection"] or "Delivery and ceiling checks passed"
-        if source and candidate["usable"] and not contract["start_date"] <= source["proposed_order_date"] <= contract["end_date"]:
-            status, reason = "rejected", "Contract does not cover the proposed order date"
-        elif source and candidate["usable"] and source["specifications"]:
-            status, reason = "unresolved", "Contract evidence does not confirm the required specifications"
+        if source and candidate["usable"]:
+            status, reason = contract_delivery(
+                source, contract, line, policy_requires_coverage=policy["delivery_within_validity"],
+            )
         if not compatible:
+            status = "unresolved" if source else "rejected"
             reason = "Approved contract clause and backend terms could not be reconciled"
             issue("contract_source_conflict", f"Ask the contract owner to reconcile {key} against its backend terms.",
                   live, *(entry["source"] for entry in records))
         options.append({
             "id": key, "kind": "contract", "supplier_id": candidate["supplier_id"], "supplier": supplier["name"],
             "status": status, "reason": reason, "unit_price": candidate["rate"], "total": candidate["required"],
-            "remaining": candidate["remaining"], "date": contract["end_date"],
+            "remaining": candidate["remaining"], "date": contract["end_date"], "currency": "INR",
             "evidence": refs(live, *(entry["source"] for entry in records)),
         })
 
     by_supplier = defaultdict(list)
     for entry in sourcing["quotes"]:
-        by_supplier[entry["quote"]["supplier_id"]].append(entry)
-    for supplier_id, entries in sorted(by_supplier.items()):
+        offer = entry["quote"]
+        by_supplier[(offer["supplier_id"], (offer.get("quote_id") or "") if source else "")].append(entry)
+    for (supplier_id, _), entries in sorted(by_supplier.items()):
         supplier = sourcing["suppliers"].get(supplier_id)
         source_refs = [entry["source"] for entry in entries]
         if not supplier:
@@ -291,7 +377,7 @@ def build_brief(outputs):
             "ranking": next((entry for entry in decision["evidence"]["ranking"] if entry["supplier_id"] == supplier_id), None),
         })
         distinct = {digest(entry["quote"]) for entry in entries}
-        if len(distinct) > 1:
+        if len(distinct) > 1 and supplier_id in sourcing["eligible_suppliers"]:
             dates = sorted({entry["quote"]["delivery"] or "unconfirmed" for entry in entries})
             issue("quote_conflict", f"Ask {supplier['name']}’s records owner to confirm the approved delivery date and price. Recorded dates are {', '.join(dates)}.", *source_refs)
         for entry in entries:
@@ -301,8 +387,17 @@ def build_brief(outputs):
             if supplier_id not in sourcing["eligible_suppliers"]:
                 reason = "Supplier is excluded by policy" if supplier["status"] == "Active" else f"Supplier is {supplier['status']}"
                 status = "rejected"
+            elif source and sourcing["category"] and sourcing["category"] not in supplier.get("categories", "").split(";"):
+                status, reason = "rejected", "Supplier is not qualified for this item category"
             elif len(distinct) > 1:
                 status, reason = "unresolved", "Approved quotes disagree on offer terms"
+            elif source and (not quote["unit"] or not quote["currency"]):
+                status, reason = "unresolved", "Quotation unit and currency must be confirmed"
+            elif source and ((quote["unit"] and quote["unit"].upper() != source["unit"].upper())
+                             or (quote["currency"] and quote["currency"] != "INR")):
+                status, reason = "rejected", "Quotation unit or currency is incompatible"
+            elif source and quote["issued"] and quote["issued"] > source["proposed_order_date"]:
+                status, reason = "rejected", "Quotation was issued after the proposed order date"
             elif source and quote["validity"] and quote["validity"] < source["proposed_order_date"]:
                 status, reason = "rejected", "Quotation expires before the proposed order date"
             elif source and any(quote["specifications"].get(key) != value for key, value in source["specifications"].items()):
@@ -313,12 +408,14 @@ def build_brief(outputs):
                 status, reason = "rejected", "Offer does not meet the delivery, quantity or positive-price requirement"
             total = price * number(decision["quantity"])
             calc = record_evidence(entry["source"]["id"], "Exact quote extension", {
-                "unit_price": str(price), "required_quantity": decision["quantity"], "total_inr": str(total),
+                "unit_price": str(price), "required_quantity": decision["quantity"], "total": str(total),
+                "currency": quote["currency"] or ("INR" if not source else None),
             })
             options.append({
                 "id": entry["source"]["id"], "kind": "indicative quote", "supplier_id": supplier_id,
                 "supplier": supplier["name"], "status": status, "reason": reason, "unit_price": str(price),
                 "total": str(total), "remaining": None, "date": quote["delivery"] or "Unconfirmed",
+                "currency": quote["currency"] or ("INR" if not source else None),
                 "evidence": refs(master, calc, entry["source"]),
             })
         history = next((entry for entry in sourcing["history"] if entry["supplier_id"] == supplier_id), None)
@@ -336,7 +433,9 @@ def build_brief(outputs):
         recommended = next((entry for entry in comparison if entry["id"] == selected and entry["status"] == "eligible"), None)
     else:
         recommended = next((entry for entry in comparison if entry["kind"] == "indicative quote" and entry["status"] == "eligible"), None)
-    if route not in SUPPORTED_ROUTES or not recommended:
+    if route not in SUPPORTED_ROUTES:
+        issue("unsupported_review_route", "This route can be inspected here. The investigation review supports RFQ, RFP and contract PO.", engine)
+    elif not recommended:
         issue("insufficient_evidence", "Confirm an approved, timely option before preparing a buyer review.", engine)
     action: Literal["prepare_review", "resolve_evidence"] = "resolve_evidence" if issues else "prepare_review"
     return {

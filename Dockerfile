@@ -3,6 +3,7 @@ WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --include=dev --ignore-scripts
 COPY frontend ./
+ARG VITE_PORTFOLIO_INVESTIGATIONS=false
 RUN npm run build
 
 FROM python:3.12-slim
@@ -13,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.lock
 COPY backend backend
 COPY migrations migrations
 COPY scripts scripts
+COPY portfolio portfolio
 COPY alembic.ini .
 COPY --from=frontend-build /frontend/dist frontend/dist
 RUN useradd --create-home corvo && mkdir -p /app/.private && chown -R corvo:corvo /app

@@ -202,6 +202,7 @@ def now(): return datetime.now(timezone.utc).isoformat()
 
 CATALOG_LOCK=63827101
 POLICY_CALENDAR_LOCK=63827102
+PORTFOLIO_REVIEW_LOCK=63827103
 
 def transaction_lock(session,key,exclusive=False):
     if session.bind.dialect.name=='postgresql':

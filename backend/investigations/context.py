@@ -8,6 +8,7 @@ from sqlalchemy import select
 from .. import db
 from ..ai.safety import authorize_actor
 from ..domain import digest
+from ..matching import catalog_specifications, mentioned_specifications
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ def from_record(record, proposed_order_date):
         "quantity": target["quantity"], "unit": target["lines"][0]["uom"],
         "urgencies": sorted({line["urgency"] for line in target["lines"]}),
         "item_code": target["item_code"], "request_date": request_date,
-        "proposed_order_date": proposed, "need_by_date": need_by,
+        "proposed_order_date": proposed, "need_by_date": need_by, "original_need_by_date": need_by,
         "lines_hash": digest(target["lines"]),
     }
 
@@ -79,4 +80,10 @@ def inputs(session, actor, context):
 def specifications(session, item_code):
     item = session.get(db.Item, item_code)
     # Catalog administrators supply the accepted options for each required field.
-    return item.payload.get("investigation_specifications", {}) if item else {}
+    return catalog_specifications(item.payload) if item else {}
+
+def confirmed_specifications(options, lines):
+    per_line = [mentioned_specifications({"investigation_specifications": options}, line["description"])
+                for line in lines]
+    return {field: values[0] for field, values in per_line[0].items()
+            if len(values) == 1 and all(line.get(field) == values for line in per_line)}

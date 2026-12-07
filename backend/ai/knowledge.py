@@ -72,6 +72,8 @@ def sync_core_sources(session):
         # Live headroom, ledger consumption and raw private PDF text are never
         # embedded. They are fetched from the authoritative read-only tools.
         payload={k:deepcopy(contract.payload[k]) for k in ['contract_id','supplier_id','start_date','end_date','value_cap','lines']}
+        if 'delivery_within_validity' in contract.payload:
+            payload['delivery_within_validity'] = contract.payload['delivery_within_validity']
         source=next((c for c in trusted.contracts if c['contract_id']==contract.id),None) if trusted else None
         demo=bool(source and all(source[k]==payload[k] for k in payload))
         store_document(session,'contract:'+contract.id,'Contract '+contract.id,[{'section':'validated terms','content':json.dumps(payload,sort_keys=True)}],classification='fictional_demo' if demo else 'private',metadata={'source_type':'contract','contract_id':contract.id,'effective_date':payload['start_date'],'expires_at':payload['end_date'],'external_approved':demo,'visibility':'workspace'},source_hash=digest(payload));count+=1

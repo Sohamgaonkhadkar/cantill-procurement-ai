@@ -6789,6 +6789,249 @@
         }
       }
     },
+    "/api/investigations/quotation-drafts": {
+      "post": {
+        "tags": [
+          "Portfolio Investigations"
+        ],
+        "summary": "Upload Quotation",
+        "operationId": "upload_quotation_api_investigations_quotation_drafts_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_quotation_api_investigations_quotation_drafts_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationDraft"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting action or record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request temporarily throttled; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage temporarily unavailable; retry later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/investigations/quotation-drafts/{draft_id}/review": {
+      "post": {
+        "tags": [
+          "Portfolio Investigations"
+        ],
+        "summary": "Review Quotation",
+        "operationId": "review_quotation_api_investigations_quotation_drafts__draft_id__review_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewedQuotation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotationReviewResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting action or record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request temporarily throttled; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage temporarily unavailable; retry later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/investigations": {
       "get": {
         "tags": [
@@ -8111,6 +8354,20 @@
         ],
         "title": "Body_upload_contract_api_contracts_upload_post"
       },
+      "Body_upload_quotation_api_investigations_quotation_drafts_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_quotation_api_investigations_quotation_drafts_post"
+      },
       "ChatBody": {
         "properties": {
           "session_id": {
@@ -8458,6 +8715,8 @@
             "enum": [
               "advance",
               "clarify",
+              "correct_specification",
+              "correct_delivery",
               "pause",
               "resume",
               "retry",
@@ -8494,6 +8753,31 @@
               }
             ],
             "title": "Specification"
+          },
+          "field_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Name"
+          },
+          "delivery_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Date"
           }
         },
         "additionalProperties": false,
@@ -9339,6 +9623,17 @@
             ],
             "title": "Remaining"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "date": {
             "type": "string",
             "title": "Date"
@@ -9422,6 +9717,17 @@
           "need_by_date": {
             "type": "string",
             "title": "Need By Date"
+          },
+          "original_need_by_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Need By Date"
           },
           "approval_status": {
             "type": "string",
@@ -9532,6 +9838,15 @@
               }
             ]
           },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "review_options",
+              "explain_policy",
+              "verify_delivery"
+            ],
+            "title": "Objective"
+          },
           "clarification": {
             "anyOf": [
               {
@@ -9541,6 +9856,16 @@
                 "type": "null"
               }
             ]
+          },
+          "specification_options": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Specification Options"
           },
           "status": {
             "type": "string",
@@ -9616,7 +9941,9 @@
           "need_by_date",
           "quantity",
           "source",
+          "objective",
           "clarification",
+          "specification_options",
           "status",
           "attempts",
           "outstanding",
@@ -10751,6 +11078,73 @@
         ],
         "title": "PublicRole"
       },
+      "QuotationDraft": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "source_hash": {
+            "type": "string",
+            "title": "Source Hash"
+          },
+          "candidate": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Candidate"
+          },
+          "excerpts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Excerpts"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "filename",
+          "source_hash",
+          "candidate",
+          "excerpts",
+          "status"
+        ],
+        "title": "QuotationDraft"
+      },
+      "QuotationReviewResult": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "source_hash": {
+            "type": "string",
+            "title": "Source Hash"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "source_hash",
+          "status"
+        ],
+        "title": "QuotationReviewResult"
+      },
       "Ranking": {
         "properties": {
           "supplier_id": {
@@ -10985,6 +11379,113 @@
           "approval_status"
         ],
         "title": "RequirementResponse"
+      },
+      "ReviewedQuotation": {
+        "properties": {
+          "supplier_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Supplier Id"
+          },
+          "item_code": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Item Code"
+          },
+          "unit_price": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Unit Price"
+          },
+          "quantity": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Quantity"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery"
+          },
+          "validity": {
+            "type": "string",
+            "format": "date",
+            "title": "Validity"
+          },
+          "issued": {
+            "type": "string",
+            "format": "date",
+            "title": "Issued"
+          },
+          "quote_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Quote Id"
+          },
+          "revision": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Unit"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed",
+            "default": false
+          },
+          "specifications": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Specifications"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "supplier_id",
+          "item_code",
+          "unit_price",
+          "quantity",
+          "validity",
+          "issued",
+          "quote_id",
+          "revision",
+          "unit",
+          "currency",
+          "reason"
+        ],
+        "title": "ReviewedQuotation"
       },
       "RunResponse": {
         "properties": {
@@ -11305,6 +11806,30 @@
               }
             ],
             "title": "Proposed Order Date"
+          },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "review_options",
+              "explain_policy",
+              "verify_delivery"
+            ],
+            "title": "Objective",
+            "default": "review_options"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "openai"
+            ],
+            "title": "Provider",
+            "default": "deterministic"
+          },
+          "fictional_prompt_approved": {
+            "type": "boolean",
+            "title": "Fictional Prompt Approved",
+            "default": false
           }
         },
         "additionalProperties": false,

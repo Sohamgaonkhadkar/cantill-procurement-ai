@@ -5,7 +5,7 @@ from time import monotonic, time
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from .. import db
@@ -38,8 +38,8 @@ def get_case(session, actor, case_id, *, lock=False):
 
 def create(session, actor, scenario, provider, acknowledged, *, question=None):
     require_workspace(session, actor)
-    if provider == "openai" and not acknowledged:
-        raise HTTPException(422, "Confirm approval of the built-in fictional prompt")
+    if provider == "openai":
+        raise HTTPException(422, "Use a provenance-approved saved fictional requirement for model assistance")
     case = db.Investigation(id=uuid4().hex, actor=str(actor), revision=0, updated_at=db.now(), payload={
         "fixture": fx.VERSION, "workspace": fx.WORKSPACE, "scenario": scenario.id,
         "question": fx.question_for_pumps(question) if question is not None else fx.QUESTION, "request_revision": 1, "item": scenario.item,
@@ -52,11 +52,20 @@ def create(session, actor, scenario, provider, acknowledged, *, question=None):
     return case
 
 
-def create_for_requirement(session, actor, run_id, requirement_id, proposed_order_date):
+def external_fixture_key(run_id, requirement_id):
+    return "external-investigation:" + digest([run_id, requirement_id])
+
+
+def create_for_requirement(session, actor, run_id, requirement_id, proposed_order_date,
+                           objective="review_options", provider="deterministic", acknowledged=False):
     record = context.requirement(session, actor, run_id, requirement_id, lock=True)
     source = context.from_record(record, proposed_order_date)
     specification_options = context.specifications(session, source["item_code"])
     source["specification_options_hash"] = digest(specification_options)
+    if provider == "openai":
+        marker = session.get(db.Dataset, external_fixture_key(run_id, requirement_id))
+        if not acknowledged or not marker or marker.payload["lines_hash"] != source["lines_hash"]:
+            raise HTTPException(422, "Model assistance requires an approved fictional fixture and explicit consent")
     prior = session.scalar(select(db.Investigation).where(
         db.Investigation.actor == str(actor),
         db.Investigation.payload["source"]["run_id"].as_string() == run_id,
@@ -64,11 +73,13 @@ def create_for_requirement(session, actor, run_id, requirement_id, proposed_orde
         db.Investigation.payload["source"]["proposed_order_date"].as_string() == source["proposed_order_date"],
         db.Investigation.payload["source"]["lines_hash"].as_string() == source["lines_hash"],
         db.Investigation.payload["source"]["specification_options_hash"].as_string() == source["specification_options_hash"],
+        db.Investigation.payload["provider"].as_string() == provider,
+        func.coalesce(db.Investigation.payload["objective"].as_string(), "review_options") == objective,
     ).order_by(db.Investigation.updated_at.desc()).limit(1))
     if prior:
         return prior
-    source["specifications"] = {}
-    clarification = next(iter(specification_options), None)
+    source["specifications"] = context.confirmed_specifications(specification_options, record.payload["lines"])
+    clarification = next((field for field in specification_options if field not in source["specifications"]), None)
     case = db.Investigation(id=uuid4().hex, actor=str(actor), revision=0, updated_at=db.now(), payload={
         "fixture": fx.VERSION, "workspace": fx.WORKSPACE, "scenario": "requirement", "source": source,
         "specification_options": specification_options,
@@ -76,8 +87,8 @@ def create_for_requirement(session, actor, run_id, requirement_id, proposed_orde
         "request_revision": 1, "item": source["item_code"], "attempts": 0,
         "status": "awaiting_clarification" if clarification else "ready_to_gather",
         "outstanding": [f"Confirm {clarification} before comparing supplier offers."] if clarification else [],
-        "trace": [], "outputs": {}, "brief": None, "provider": "deterministic",
-        "acknowledged": False,
+        "trace": [], "outputs": {}, "brief": None, "provider": provider,
+        "objective": objective, "acknowledged": acknowledged,
     })
     session.add(case)
     audit(session, actor, "investigation.started", {"id": case.id, "run_id": run_id, "requirement_id": requirement_id})
@@ -89,10 +100,16 @@ def case_label(payload):
     return f"{source['item_code']} · {source['requirement_id']}" if source else fx.SCENARIOS[payload["scenario"]].label
 
 
+def lock_purchase_review(session):
+    if fx.enabled(session):
+        db.transaction_lock(session, db.PORTFOLIO_REVIEW_LOCK, exclusive=True)
+
+
 def lock_review_inputs(session, actor, case):
     evidence.bound_transaction(session)
     db.transaction_lock(session, db.CATALOG_LOCK)
     db.transaction_lock(session, db.POLICY_CALENDAR_LOCK)
+    lock_purchase_review(session)
     if source := case.payload.get("source"):
         context.requirement(session, actor, source["run_id"], source["requirement_id"], lock=True)
 
@@ -110,6 +127,8 @@ def public_case(session, actor, case):
         scenario = fx.SCENARIOS[payload["scenario"]]
     return {
         "clarification": clarification_for(payload),
+        "objective": payload.get("objective", "review_options"),
+        "specification_options": payload.get("specification_options", {}),
         "id": case.id, "actor": case.actor, "updated_at": case.updated_at, "revision": case.revision,
         "fixture": payload["fixture"], "scenario": payload["scenario"], "label": case_label(payload), "question": payload["question"],
         "request_revision": payload["request_revision"], "item": payload["item"],
@@ -149,7 +168,14 @@ def clarification_for(payload):
                  if field not in specifications), None)
 
 
-def transition(session, actor, case, command, item=None, specification=None):
+def invalidate_recommendation(payload):
+    payload.update(request_revision=payload["request_revision"] + 1, outputs={}, brief=None, review=None)
+    payload.pop("fingerprint", None)
+    if payload["status"] != "awaiting_clarification":
+        payload.update(status="ready_to_gather", outstanding=[])
+
+
+def transition(session, actor, case, command, item=None, specification=None, field_name=None, delivery_date=None):
     payload = deepcopy(case.payload)
     status = payload["status"]
     field = clarification_for(payload)
@@ -163,6 +189,20 @@ def transition(session, actor, case, command, item=None, specification=None):
         )
     elif command == "clarify" and status == "awaiting_clarification" and not field and item in fx.ITEMS:
         payload.update(item=item, request_revision=payload["request_revision"] + 1, status="ready_to_gather", outstanding=[])
+    elif (command == "correct_specification" and status not in {"running", "failed"} and payload.get("source")
+          and field_name in payload["source"]["specifications"]
+          and specification in payload["specification_options"][field_name]
+          and payload["source"]["specifications"][field_name] != specification):
+        payload["source"]["specifications"][field_name] = specification
+        invalidate_recommendation(payload)
+    elif command == "correct_delivery" and status not in {"running", "failed"} and payload.get("source") and delivery_date:
+        source = payload["source"]
+        corrected = delivery_date.isoformat()
+        if corrected < source["proposed_order_date"] or corrected == source["need_by_date"]:
+            raise HTTPException(422, "Choose a different delivery date on or after the proposed order")
+        source.setdefault("original_need_by_date", source["need_by_date"])
+        source["need_by_date"] = corrected
+        invalidate_recommendation(payload)
     elif command == "pause" and status in {"ready_to_gather", "ready_to_verify"}:
         payload.update(status="paused", checkpoint=status)
     elif command == "resume" and status == "paused":
@@ -197,15 +237,12 @@ def before_deadline(operation, deadline):
 
 
 def gather(factory, actor, payload, scenario, row, deadline, *, parallel=True):
-    def plan_reads():
-        return planning.choose(
-            factory, actor, deadline=deadline, external=payload["provider"] == "openai",
-            acknowledged=payload["acknowledged"], simulate_failure=scenario.id == "provider-down",
-        )
-
-    plan, provider = before_deadline(plan_reads, deadline)
-    payload["trace"].append({"step": "read_plan", **provider})
-    tools = [plan.first_tool, next(name for name in planning.TOOL_NAMES if name != plan.first_tool)]
+    tools = planning.TOOL_NAMES
+    if not isinstance(scenario, context.RequirementContext):
+        _, trace = planning.choose(factory, actor, deadline=deadline, objective="review_options",
+                                   options=["none"], external=False, approved=False,
+                                   simulate_failure=scenario.id == "provider-down")
+        payload["trace"].append({"step": "read_plan", **trace})
 
     def call(name):
         started = monotonic()
@@ -226,7 +263,48 @@ def gather(factory, actor, payload, scenario, row, deadline, *, parallel=True):
 
     payload["trace"].extend(trace for _, trace in completed.values())
     payload.update(status="ready_to_verify", outputs={name: result for name, (result, _) in completed.items()},
-                   lead_with=plan.lead_with, outstanding=[])
+                   outstanding=[])
+
+
+def enrich_brief(factory, actor, payload, scenario, authoritative, brief, deadline):
+    source = scenario.source
+    options = evidence.followups(authoritative)
+
+    def approved_fixture():
+        with factory.begin() as session:
+            evidence.bound_transaction(session)
+            marker = session.get(db.Dataset, external_fixture_key(source["run_id"], source["requirement_id"]))
+            quotes = {entry["source"]["id"]: entry["source"]["content_hash"]
+                      for entry in authoritative["sourcing_comparison"]["quotes"]}
+            return bool(marker and marker.payload["lines_hash"] == source["lines_hash"]
+                        and marker.payload["quotes"] == quotes
+                        and marker.payload["policy"] == authoritative["policy_and_contract_evidence"]["policy"])
+
+    external = payload["provider"] == "openai" and payload["acknowledged"]
+    approved = external and before_deadline(approved_fixture, deadline)
+
+    def choose_followup():
+        return planning.choose(factory, actor, deadline=deadline, objective=payload.get("objective", "review_options"),
+                               options=options, external=external, approved=approved)
+
+    name, trace = before_deadline(choose_followup, deadline)
+    payload["trace"].append({"step": "select_evidence_followup", **trace})
+    if name == "none":
+        return
+
+    def run_followup():
+        with factory.begin() as session:
+            evidence.bound_transaction(session)
+            authorize_actor(session, actor)
+            return evidence.followup_evidence(session, actor, scenario, name, authoritative)
+
+    started = monotonic()
+    result = before_deadline(run_followup, deadline)
+    payload["trace"].append(step_trace(name, started, status="completed" if result else "no_evidence", tool_calls=1))
+    if result:
+        statement, sources = result
+        brief["evidence"].update((source["id"], source) for source in sources)
+        brief["findings"].append({"text": statement, "evidence": [source["id"] for source in sources]})
 
 
 def verify(factory, actor, payload, scenario, row, deadline):
@@ -244,8 +322,8 @@ def verify(factory, actor, payload, scenario, row, deadline):
         payload.update(status="stale", outstanding=[STALE_MESSAGE])
     else:
         brief = {"verified_at": db.now(), **evidence.build_brief(authoritative)}
-        if payload["lead_with"] == "valuation" and not payload.get("source"):
-            brief["findings"][:2] = reversed(brief["findings"][:2])
+        if isinstance(scenario, context.RequirementContext):
+            enrich_brief(factory, actor, payload, scenario, authoritative, brief, deadline)
         payload.update(
             status="completed" if brief["action"] == "prepare_review" else "needs_evidence",
             brief=brief, outstanding=[issue["message"] for issue in brief["issues"]], fingerprint=fingerprint,
@@ -347,6 +425,15 @@ def check_approval(session, actor, run_id, requirement_id, *, override=False, ta
     if not binding:
         binding = session.get(db.InvestigationReview, run_id)
     if not binding:
+        if target and fx.enabled(session):
+            source_keys = {digest([line["pr_no"], line["pr_line"]]) for line in target["lines"]}
+            guarded = select(db.RequirementInvestigationReview.record_id).join(
+                db.Membership, db.Membership.requirement_id == db.RequirementInvestigationReview.record_id,
+            ).join(db.RequisitionLine, db.RequisitionLine.id == db.Membership.pr_line_id).where(
+                db.RequisitionLine.source_key.in_(source_keys),
+            ).limit(1)
+            if session.scalar(guarded):
+                raise HTTPException(409, "Use the original requirement's guarded investigation review")
         if target and any(line["pr_no"].startswith("PORT-PR-") and
                           session.get(db.Investigation, line["pr_no"].removeprefix("PORT-PR-"))
                           for line in target["lines"]):

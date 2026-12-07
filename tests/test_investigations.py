@@ -232,17 +232,19 @@ def test_scenario_outcomes(port, scenario, route, policy, status):
         assert case["trace"][0]["status"] == "unavailable_local_fallback"
 
 
-def test_provider_is_opt_in_and_prompt_is_static(port, monkeypatch):
+def test_provider_selects_a_valid_followup_after_authorized_evidence(valve_requirement, monkeypatch):
     from types import SimpleNamespace
     import json
     import openai
 
-    client, factory = port
+    client, factory, body, save_quote = valve_requirement
     monkeypatch.setenv("CORVO_PORTFOLIO_OPENAI", "true")
     monkeypatch.setenv("OPENAI_API_KEY", "test-fixture-only")
+
     class MockOpenAI:
         chat = SimpleNamespace(completions=SimpleNamespace())
         messages = []
+        followup = "delivery_readiness"
 
         def __init__(self, **kwargs):
             assert kwargs["base_url"] == "https://api.openai.com/v1"
@@ -259,25 +261,47 @@ def test_provider_is_opt_in_and_prompt_is_static(port, monkeypatch):
             assert kwargs["store"] is False
             return SimpleNamespace(model=planning.MODEL, usage=SimpleNamespace(prompt_tokens=69, completion_tokens=12),
                                    choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps({
-                                       "first_tool": "sourcing_comparison", "lead_with": "valuation",
+                                       "followup": self.followup,
                                    })))])
 
     monkeypatch.setattr(openai, "OpenAI", MockOpenAI)
-    res = client.post("/api/investigations", json={"scenario": "unauthorized", "provider": "openai"})
-    assert res.status_code == 422
-    finish(client, "unauthorized")
+    endpoint = "/api/investigations/from-requirement"
+    assert client.post(endpoint, json={**body, "provider": "openai"}).status_code == 422
+    assert client.post("/api/investigations", json={"provider": "openai", "fictional_prompt_approved": True}).status_code == 422
+    local = action(client, start_valve(client, body), "clarify", specification="PN40")
+    local = action(client, action(client, local, "advance"), "advance")
+    assert local["trace"][-2]["step"] == "quote_lifecycle"
     assert not MockOpenAI.messages
-    custom = "Please investigate sourcing 500 pumps by 30 September 2027. User-supplied narrative."
-    res = client.post("/api/investigations", json={"scenario": "unauthorized", "provider": "openai",
-                                                 "fictional_prompt_approved": True, "question": custom})
-    case = action(client, action(client, res.json(), "advance"), "advance")
-    assert case["trace"][0]["input_tokens"] == 69
-    assert case["brief"]["findings"][0]["text"].startswith("The engine valued")
+
+    assisted = {**body, "provider": "openai", "fictional_prompt_approved": True}
+    case = action(client, start_valve(client, assisted), "clarify", specification="PN40")
+    case = action(client, case, "advance")
+    assert not MockOpenAI.messages
+    case = action(client, case, "advance")
+    assert case["trace"][-3]["input_tokens"] == 69
+    assert case["trace"][-2]["step"] == "delivery_readiness"
+    assert "fulfillment" in " ".join(source["title"] for source in case["brief"]["evidence"].values())
+    assert case["brief"]["recommended_option"] == local["brief"]["recommended_option"]
+    projected = json.loads(MockOpenAI.messages[0][1]["content"])
+    assert set(projected) == {"objective", "available_followups"}
     encoded = json.dumps(MockOpenAI.messages)
-    assert case["question"] == custom and "User-supplied narrative" not in encoded
-    assert case["id"] not in encoded and "PRIVATE-DO-NOT-DISCLOSE" not in encoded and "buyer" not in encoded
-    with factory() as session:
-        assert session.scalar(select(db.AIUsage)).status == "completed"
+    for secret in (case["id"], body["run_id"], "VALVE-A", "buyer", "576000", "sha256"):
+        assert secret not in encoded
+
+    MockOpenAI.followup = {"id": "VALVE-A"}
+    changed_objective = {**assisted, "objective": "explain_policy"}
+    invalid = action(client, start_valve(client, changed_objective), "clarify", specification="PN40")
+    invalid = action(client, action(client, invalid, "advance"), "advance")
+    assert invalid["trace"][-3]["status"] == "unavailable_local_fallback"
+    assert invalid["trace"][-2]["step"] == "policy_boundary"
+
+    with factory.begin() as session:
+        assert len(list(session.scalars(select(db.AIUsage)))) == 2
+        save_quote(session, "VALVE-A", "4800", "2027-10-11", delivery=None)
+    case = action(client, case, "refresh")
+    case = action(client, action(client, case, "advance"), "advance")
+    assert case["trace"][-3]["status"] == "unverified_provenance_local_fallback"
+    assert len(MockOpenAI.messages) == 2
 
 
 def test_pump_intake_rejects_an_out_of_scope_request(port):
@@ -353,3 +377,134 @@ def test_saved_requirement_revalidates_changed_quote_before_approval(valve_requi
                                         if option["supplier_id"] == "VALVE-A")["reason"]
     with factory() as session:
         assert session.scalar(select(func.count()).select_from(db.Commitment)) == 0
+
+
+def test_correction_and_copied_run_cannot_use_old_review(valve_requirement):
+    from backend.service import execute_run
+
+    client, factory, body, _ = valve_requirement
+    case = action(client, start_valve(client, body), "clarify", specification="PN40")
+    case = action(client, action(client, case, "advance"), "advance")
+    case = action(client, case, "prepare_review")
+    old = case
+    with factory.begin() as session:
+        original = session.get(db.Run, body["run_id"]).payload
+        copied = execute_run(session, original["input"], None, "buyer")
+    assert copied["id"] != body["run_id"]
+    attempt = client.post(f"/api/requirements/{body['requirement_id']}/approve",
+                          params={"run_id": copied["id"]}, json={"reason": "Attempt to approve copied source"})
+    assert attempt.status_code == 409
+    assert "original requirement" in attempt.json()["error"]["message"]
+
+    case = action(client, case, "correct_specification", field_name="pressure rating", specification="PN16")
+    assert case["request_revision"] == old["request_revision"] + 1
+    assert case["status"] == "ready_to_gather" and case["brief"] is None and case["review"] is None
+    approval(client, old, expected=409)
+    case = action(client, action(client, case, "advance"), "advance")
+    assert case["status"] == "needs_evidence"
+    assert case["brief"]["recommended_option"] is None
+
+
+def test_quotation_requires_review_and_supersedes_old_revisions(valve_requirement):
+    import json
+
+    client, factory, body, _ = valve_requirement
+    admin = headers(client, "admin")
+    base = "/api/investigations/quotation-drafts"
+    terms = {"supplier_id": "VALVE-B", "item_code": "FICTIONAL-CONTROL-VALVE",
+             "quote_id": "QB-01", "revision": 1, "unit": "NOS", "currency": "INR",
+             "quantity": "120.5", "unit_price": "3888.25", "issued": "2027-09-18", "validity": "2027-10-11",
+             "delivery": "2027-10-12", "confirmed": True, "reason": "Checked against the fictional quotation"}
+    upload = {"file": ("revised.json", json.dumps(terms), "application/json")}
+    assert client.post(base, files=upload).status_code == 403
+    response = client.post(base, files=upload, headers=admin)
+    assert response.status_code == 201, response.text
+    draft = response.json()
+    assert draft["candidate"]["unit_price"] == "3888.25"
+    assert "3888.25" in draft["excerpts"]["unit_price"]
+    review = base + "/" + draft["id"] + "/review"
+    assert client.post(review, json=terms).status_code == 403
+    assert client.post(review, json={**terms, "unit_price": "1.2.3"}, headers=admin).status_code == 422
+    with factory() as session:
+        assert session.get(db.KnowledgeDocument, draft["id"]).status == "draft"
+    result = client.post(review, json=terms, headers=admin)
+    assert result.status_code == 200, result.text
+    first = result.json()
+    assert first["source_hash"] == draft["source_hash"]
+    assert client.post(review, json=terms, headers=admin).status_code == 409
+
+    updated = client.post(base, files=upload, headers=admin).json()
+    url = base + "/" + updated["id"] + "/review"
+    assert client.post(url, json=terms, headers=admin).status_code == 409
+    result = client.post(url, json={**terms, "revision": 2, "unit_price": "3800.25"}, headers=admin)
+    assert result.status_code == 200, result.text
+    with factory() as session:
+        assert session.get(db.KnowledgeDocument, first["document_id"]).status == "superseded"
+        current = session.get(db.KnowledgeDocument, result.json()["document_id"])
+        assert current.status == "approved" and current.payload["revision"] == 2
+        chunk = session.scalar(select(db.KnowledgeChunk).where(db.KnowledgeChunk.document_id == current.id))
+        assert json.loads(chunk.content)["provenance"]["unit_price"]["kind"] == "reviewer_confirmation"
+
+
+def test_request_studio_requires_catalog_specification_before_submission(valve_requirement):
+    client, factory, _, _ = valve_requirement
+    requester = headers(client, "requester")
+    first = client.post("/api/chat/messages", headers=requester, json={
+        "message": "Need 120 control valves at PORT-PLANT by 2027-10-15, normal",
+    })
+    assert first.status_code == 200, first.text
+    chat = first.json()
+    assert chat["state"]["item_code"] == "FICTIONAL-CONTROL-VALVE", chat
+    assert chat["state"]["ready"] is False and "pressure rating" in chat["message"]
+    second = client.post("/api/chat/messages", headers=requester, json={
+        "message": "PN40", "session_id": chat["session_id"], "expected_revision": chat["revision"],
+    }).json()
+    assert second["state"]["ready"] is True
+    assert second["state"]["technical_specifications"] == {"pressure rating": "PN40"}
+    confirmed = client.post("/api/chat/messages", headers=requester, json={
+        "message": "confirm", "action": "confirm", "session_id": chat["session_id"],
+        "expected_revision": second["revision"],
+    }).json()
+    assert "pressure rating: PN40" in confirmed["run"]["requirements"][0]["lines"][0]["description"]
+
+    # Text and file intake also blocks a missing configured specification.
+    with factory() as session:
+        existing = session.scalar(select(db.Run).where(db.Run.id == confirmed["run"]["id"]))
+        rows = [{**line, "description": "Control valve"} for line in existing.payload["input"]]
+    rejected = client.post("/api/intake/process", headers=requester, json={"rows": rows})
+    assert rejected.status_code == 422 and "pressure rating" in rejected.json()["error"]["message"]
+
+
+@pytest.mark.parametrize(("obligation", "commitment", "expected"), [
+    (False, {"date": "2027-10-01", "quantity": "15.5"}, "eligible"),
+    (True, {"date": "2027-10-01", "quantity": "15.5"}, "rejected"),
+    (False, None, "unresolved"),
+    (False, {"date": "2027-09-21", "quantity": "15.49"}, "rejected"),
+])
+def test_contract_validity_and_delivery_are_independent(obligation, commitment, expected):
+    from backend.investigations.evidence import contract_delivery
+
+    request = {"proposed_order_date": "2027-09-20", "need_by_date": "2027-10-02",
+               "specifications": {}, "quantity": "15.5"}
+    contract = {"start_date": "2027-01-01", "end_date": "2027-09-25",
+                "delivery_within_validity": obligation}
+    status, _ = contract_delivery(request, contract, {"delivery_commitment": commitment},
+                                  policy_requires_coverage=False)
+    assert status == expected
+
+
+def test_delivery_correction_recalculates_and_requires_updated_purchase_request(valve_requirement):
+    client, _, body, _ = valve_requirement
+    case = action(client, start_valve(client, body), "clarify", specification="PN40")
+    case = action(client, action(client, case, "advance"), "advance")
+    case = action(client, case, "prepare_review")
+    previous = case
+    case = action(client, case, "correct_delivery", delivery_date="2027-10-01")
+    assert case["source"]["original_need_by_date"] == "2027-10-15"
+    assert case["brief"] is None and case["source"]["need_by_date"] == "2027-10-01"
+    approval(client, previous, expected=409)
+    case = action(client, action(client, case, "advance"), "advance")
+    assert case["status"] == "needs_evidence"
+    assert "requirement_delivery_changed" in {issue["code"] for issue in case["brief"]["issues"]}
+    assert next(option for option in case["brief"]["options"] if option["supplier_id"] == "VALVE-A")["status"] == "rejected"
+    action(client, case, "prepare_review", expected=409)

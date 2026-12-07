@@ -14,13 +14,14 @@ from sqlalchemy import select
 from ..db import Chat,ChatTurn,ChatMessage,now
 from ..domain import digest
 from ..service import current_data,execute_run,audit
+from ..matching import specification_description
 from ..chat import parse_message
 from .config import settings
 from .safety import ExternalContext,PrivacyBoundaryError,assert_external_allowed,authorize_actor
 from .provider import Provider,ProviderUnavailable
 from .budget import BudgetExceeded
 from .schemas import IntentPlan,GroundedAnswer
-from .intent import local_intent,conversational_reply,QUESTION_INTENTS,validate_updates,validate_draft
+from .intent import local_intent,conversational_reply,QUESTION_INTENTS,validate_updates,validate_draft,update_specifications
 from .prompts import INTENT_PROMPT,ANSWER_PROMPT
 from .tools import execute,definitions,today
 from .grounding import provenance,model_evidence,citations_for,local_answer,validate_answer,display_answer
@@ -118,11 +119,17 @@ def _compute(factory,body,actor,payload,session_id):
         return valid,reply,intent,('intake' if eligible else payload.get('mode','intake')),[],[],False,[],status,eligible
     if intent=='unsupported':return state,'I can explain records and prepare a purchase draft. Approvals, policy activation and changes to master data require their authorized workspace actions.',intent,'knowledge',[],[],False,[],status,False
     if intent not in QUESTION_INTENTS:
+        previous=state
         if plan:
             state,warnings=validate_updates(state,plan,body.message,data)
             reply=('Please clarify: '+ '; '.join(warnings)) if warnings else ('Review the complete, server-validated draft and select Confirm PR.' if state['ready'] else (plan.clarification or 'Please provide '+', '.join(state['missing_fields']).replace('_',' ')+'.'))
         else:
             state,reply=parse_message(state,body.message,data);state=validate_draft(state,data)
+        state=update_specifications(previous,state,body.message,data)
+        if state.get("missing_specifications"):
+            reply="Please confirm " + "; ".join(
+                f"{field} ({' or '.join(options)})" for field, options in state["missing_specifications"].items()
+            ) + "."
         return state,reply,intent,'intake',[],[],False,[],status,False
     calls=_local_tools(body.message,intent,data)
     allowed={
@@ -193,7 +200,7 @@ def respond(factory,lock,body,actor):
                 state=validate_draft(state,current_data(session))
                 if not state['ready']:raise HTTPException(409,'Draft is no longer valid; review it before confirming')
                 item=current_data(session).items.get(state['item_code'],{});submission=int(payload.get('submission_count',0))+1
-                row={'pr_no':f'PR-CHAT-{session_id[-12:].upper()}-{submission:04d}','pr_line':'1','created_at':datetime.now(ZoneInfo('Asia/Kolkata')).replace(tzinfo=None).isoformat(timespec='seconds'),'requester':str(actor),'department':'Chat intake','plant':state['plant'],'item_code':'' if state['item_code']=='NEW' else state['item_code'],'description':item.get('description',state.get('description','')),'quantity':state['quantity'],'uom':state['uom'],'estimated_unit_price':state.get('estimated_unit_price',''),'need_by_date':state['need_by_date'],'urgency':state['urgency']}
+                row={'pr_no':f'PR-CHAT-{session_id[-12:].upper()}-{submission:04d}','pr_line':'1','created_at':datetime.now(ZoneInfo('Asia/Kolkata')).replace(tzinfo=None).isoformat(timespec='seconds'),'requester':str(actor),'department':'Chat intake','plant':state['plant'],'item_code':'' if state['item_code']=='NEW' else state['item_code'],'description':specification_description(item.get('description',state.get('description','')),state.get('technical_specifications',{})),'quantity':state['quantity'],'uom':state['uom'],'estimated_unit_price':state.get('estimated_unit_price',''),'need_by_date':state['need_by_date'],'urgency':state['urgency']}
                 result=execute_run(session,[row],None,actor)
                 if result['issues']:reply='Request validation failed. Correct the draft before confirming again.'
                 else:reply='PR created. '+result['rows'][0]['reason'];state={};payload['submission_count']=submission

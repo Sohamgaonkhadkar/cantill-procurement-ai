@@ -17,6 +17,8 @@ import {
   type InvestigationCommand,
 } from "@/api/investigations";
 import { ApiError } from "@/api/http";
+import { QuotationReview } from "@/components/QuotationReview";
+import { useAuth } from "@/auth";
 import { Button, ErrorBlock } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 
@@ -38,7 +40,7 @@ const listKey = ["portfolio-investigations"];
 export default function Investigations() {
   const [params, setParams] = useSearchParams();
   const id = params.get("case") ?? "";
-  const [external, setExternal] = useState(false);
+  const { identity } = useAuth();
   const [question, setQuestion] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const index = useQuery({
@@ -56,7 +58,7 @@ export default function Investigations() {
   });
   const start = useMutation({
     mutationFn: () =>
-      investigations.start(question ?? index.data?.question ?? "", external),
+      investigations.start(question ?? index.data?.question ?? ""),
     onSuccess: (data) => {
       queryClient.setQueryData(caseKey(data.id), data);
       void queryClient.invalidateQueries({ queryKey: listKey });
@@ -74,6 +76,7 @@ export default function Investigations() {
           evidence behind each finding.
         </p>
       </header>
+      {identity?.role === "admin" && index.data ? <QuotationReview /> : null}
       {index.error ? <ErrorBlock error={index.error} /> : null}
       {index.isPending ? <p role="status">Loading investigations…</p> : null}
       {index.data ? (
@@ -145,15 +148,6 @@ export default function Investigations() {
                   2027.
                 </p>
               </div>
-              <label className="check-field">
-                <input
-                  type="checkbox"
-                  checked={external}
-                  onChange={(event) => setExternal(event.target.checked)}
-                />
-                Use OpenAI planning if configured. I approve sending the
-                built-in fictional prompt.
-              </label>
               <Button
                 variant="lime"
                 busy={start.isPending}
@@ -179,6 +173,7 @@ function CaseView({
   items: Record<string, string>;
 }) {
   const [source, setSource] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState<string>();
   const evidencePanel = useRef<HTMLElement>(null);
   const queryClient = useQueryClient();
   const detail = useQuery({
@@ -192,10 +187,14 @@ function CaseView({
       action,
       item,
       specification,
+      fieldName,
+      correctedDelivery,
     }: {
       action: InvestigationCommand;
       item?: string;
       specification?: string;
+      fieldName?: string;
+      correctedDelivery?: string;
     }) =>
       investigations.command(
         data.id,
@@ -203,6 +202,8 @@ function CaseView({
         action,
         item,
         specification,
+        fieldName,
+        correctedDelivery,
       ),
     onSuccess: (next) => {
       queryClient.setQueryData(caseKey(data.id), next);
@@ -278,7 +279,31 @@ function CaseView({
                   ["Plant", data.source.plant],
                   ["Urgency", data.source.urgencies.join(", ")],
                   ["Approval status", data.source.approval_status],
-                  ...Object.entries(data.source.specifications),
+                  ...Object.entries(data.source.specifications).map(
+                    ([field, value]) =>
+                      [
+                        field,
+                        <select
+                          aria-label={`Correct ${field}`}
+                          value={value}
+                          disabled={
+                            mutation.isPending ||
+                            ["running", "failed"].includes(data.status)
+                          }
+                          onChange={(event) =>
+                            mutation.mutate({
+                              action: "correct_specification",
+                              specification: event.target.value,
+                              fieldName: field,
+                            })
+                          }
+                        >
+                          {data.specification_options[field]?.map((option) => (
+                            <option key={option}>{option}</option>
+                          ))}
+                        </select>,
+                      ] as const,
+                  ),
                 ]
               : []),
           ].map(([key, value]) => (
@@ -288,6 +313,41 @@ function CaseView({
             </div>
           ))}
         </dl>
+        {data.source ? (
+          <form
+            className="toolbar items-end"
+            onSubmit={(event) => {
+              event.preventDefault();
+              mutation.mutate({
+                action: "correct_delivery",
+                correctedDelivery: deliveryDate,
+              });
+            }}
+          >
+            <label className="field">
+              Evaluate a different delivery date
+              <input
+                type="date"
+                min={data.source.proposed_order_date}
+                required
+                value={deliveryDate ?? data.need_by_date}
+                onChange={(event) => setDeliveryDate(event.target.value)}
+              />
+            </label>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={
+                !deliveryDate ||
+                deliveryDate === data.need_by_date ||
+                ["running", "failed"].includes(data.status)
+              }
+              busy={mutation.isPending}
+            >
+              Re-evaluate delivery
+            </Button>
+          </form>
+        ) : null}
         {data.source ? (
           <Link
             className="inline-block text-sm text-mint underline"
@@ -514,9 +574,13 @@ function CaseView({
                         </span>
                       </td>
                       <td className="whitespace-nowrap border-b border-lavender/15 p-2">
-                        {formatMoney(option.unit_price)}
+                        {option.currency === "INR"
+                          ? formatMoney(option.unit_price)
+                          : `${option.unit_price} ${option.currency ?? "(currency unknown)"}`}
                         <br />
-                        {formatMoney(option.total)}
+                        {option.currency === "INR"
+                          ? formatMoney(option.total)
+                          : `${option.total} ${option.currency ?? "(currency unknown)"}`}
                       </td>
                       <td className="border-b border-lavender/15 p-2">
                         {option.kind === "contract" ? "Ends" : "Arrival"}{" "}

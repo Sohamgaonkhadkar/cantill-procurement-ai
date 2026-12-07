@@ -1,0 +1,19 @@
+{
+  "version": "saved-requirements-v1",
+  "policy": "PORT-2027.2",
+  "groups": [
+    {"category": "Fasteners", "item": "Coated anchor bolt", "unit": "NOS", "price": "100", "quantities": ["120", "140", "116", "122.5", "132"]},
+    {"category": "Bearings", "item": "Ceramic shaft bearing", "unit": "NOS", "price": "780", "quantities": ["13", "25", "29", "36", "34"]},
+    {"category": "Electrical", "item": "Shielded feeder cable", "unit": "MTR", "price": "210", "quantities": ["585.25", "125", "650", "720", "425"]},
+    {"category": "Hydraulics", "item": "Return line coupling", "unit": "NOS", "price": "190", "quantities": ["45", "23", "38", "58", "36"]},
+    {"category": "Valves", "item": "Modulating control valve", "unit": "NOS", "price": "4800", "quantities": ["65", "42", "58", "30", "74"]},
+    {"category": "Seals", "item": "Flanged graphite gasket", "unit": "NOS", "price": "420", "quantities": ["50", "96", "85", "133", "104"]}
+  ],
+  "scenarios": [
+    {"case": "valid", "objective": "review_options", "followup": "quote_lifecycle", "status": "completed", "option": "eligible"},
+    {"case": "late", "objective": "verify_delivery", "followup": "delivery_readiness", "status": "needs_evidence", "option": "rejected"},
+    {"case": "expired", "objective": "review_options", "followup": "quote_lifecycle", "status": "needs_evidence", "option": "rejected"},
+    {"case": "unconfirmed", "objective": "verify_delivery", "followup": "delivery_readiness", "status": "needs_evidence", "option": "unresolved"},
+    {"case": "blocked", "objective": "explain_policy", "followup": "policy_boundary", "status": "needs_evidence", "option": "rejected"}
+  ]
+}

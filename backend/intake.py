@@ -19,7 +19,7 @@ from .chat import parse_message
 from .domain import INPUT_COLUMNS, digest
 from .engine import validate_lines
 from .ingest import pdf_text
-from .matching import resolve
+from .matching import mentioned_specifications, missing_specifications, resolve, specification_description
 
 MAX_ROWS = 2000
 MAX_UPLOAD = 4_000_000
@@ -282,7 +282,9 @@ def narrative_records(text, data, factory=None, actor=None, acknowledged=False):
         row = {**common, **{field: state[field] for field in INPUT_COLUMNS if state.get(field)}}
         row["item_code"] = "" if row.get("item_code") == "NEW" else row.get("item_code", "")
         if row["item_code"] in data.items:
-            row["description"] = data.items[row["item_code"]]["description"]
+            item = data.items[row["item_code"]]
+            specs = {field: options[0] for field, options in mentioned_specifications(item, part).items() if len(options) == 1}
+            row["description"] = specification_description(item["description"], specs)
         else:
             row["description"] = row.get("description") or part
         records.append((row, f"Text segment {index}"))
@@ -361,6 +363,11 @@ def errors(rows, data):
             line.errors.append("Enter a unit of measure")
         if any(len(value) > 2000 for value in row.values()):
             line.errors.append("A row field exceeds 2000 characters")
+        item = data.items.get(line.item_code, {})
+        confirmed = {field: values[0] for field, values in mentioned_specifications(item, row["description"]).items()
+                     if len(values) == 1}
+        for field, options in missing_specifications(item, confirmed).items():
+            line.errors.append(f"Confirm {field} in the description. Choose one of {', '.join(options)}.")
         if line.errors:
             invalid.append({"line": index, "messages": line.errors})
     return invalid

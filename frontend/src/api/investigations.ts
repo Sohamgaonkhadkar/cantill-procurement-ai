@@ -3,8 +3,15 @@ import {
   InvestigationEvidenceSchema,
   InvestigationIndexSchema,
   InvestigationResponseSchema,
+  QuotationDraftSchema,
+  QuotationReviewResultSchema,
 } from "./generated";
-import type { Command, InvestigationResponse } from "./generated";
+import type {
+  Command,
+  InvestigationResponse,
+  ReviewedQuotation,
+  StartRequirement,
+} from "./generated";
 
 export type Investigation = InvestigationResponse;
 export type InvestigationCommand = Command["action"];
@@ -19,25 +26,23 @@ const post = (body: unknown) => ({
 
 export const investigations = {
   list: () => call(root, InvestigationIndexSchema),
-  start: (question: string, external: boolean) =>
+  start: (question: string) =>
+    call(root, InvestigationResponseSchema, post({ question })),
+  fromRequirement: (body: StartRequirement) =>
+    call(root + "/from-requirement", InvestigationResponseSchema, post(body)),
+  uploadQuotation: (file: File) => {
+    const body = new FormData();
+    body.set("file", file);
+    return call(root + "/quotation-drafts", QuotationDraftSchema, {
+      method: "POST",
+      body,
+    });
+  },
+  reviewQuotation: (draftId: string, body: ReviewedQuotation) =>
     call(
-      root,
-      InvestigationResponseSchema,
-      post({
-        question,
-        provider: external ? "openai" : "deterministic",
-        fictional_prompt_approved: external,
-      }),
-    ),
-  fromRequirement: (
-    run_id: string,
-    requirement_id: string,
-    proposed_order_date?: string,
-  ) =>
-    call(
-      root + "/from-requirement",
-      InvestigationResponseSchema,
-      post({ run_id, requirement_id, proposed_order_date }),
+      root + "/quotation-drafts/" + encodeURIComponent(draftId) + "/review",
+      QuotationReviewResultSchema,
+      post(body),
     ),
   case: (id: string) => call(path(id), InvestigationResponseSchema),
   command: (
@@ -46,11 +51,20 @@ export const investigations = {
     action: InvestigationCommand,
     item_code?: string,
     specification?: string,
+    field_name?: string,
+    delivery_date?: string,
   ) =>
     call(
       path(id) + "/commands",
       InvestigationResponseSchema,
-      post({ expected_revision, action, item_code, specification }),
+      post({
+        expected_revision,
+        action,
+        item_code,
+        specification,
+        field_name,
+        delivery_date,
+      }),
     ),
   evidence: (id: string, source: string) =>
     call(

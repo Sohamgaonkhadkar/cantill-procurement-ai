@@ -16,8 +16,10 @@ def pdf_text(content,allow_empty=False):
     if not text.strip() and not allow_empty: raise ValueError('No extractable text; scanned PDFs require manual transcription')
     return text
 
-def extract_contract(content):
+def extract_contract(content, *, demo=False):
     text=pdf_text(content)
+    if demo:
+        return extract_demo_contract(text)
     def capture(pattern):
         m=re.search(pattern,text,re.I|re.S)
         if not m: raise ValueError('Cannot extract contract field: '+pattern)
@@ -33,16 +35,51 @@ def extract_contract(content):
     if not lines: raise ValueError('No contract lines extracted; enter fields manually')
     return {'contract_id':cid,'supplier_id':sid,'start_date':start,'end_date':end,'value_cap':str(number(cap)),'consumed_value':'0','lines':lines,'provenance':{'type':'signed_pdf','sha256':digest(text),'extracted_text':text,'signature_verified':False}}
 
+def extract_demo_contract(text):
+    """Recognize the two documented fictional PDF layouts; never infer missing terms."""
+    def capture(pattern,field):
+        m=re.search(pattern,text,re.I)
+        if not m: raise ValueError('Cannot extract demo contract field: '+field)
+        return m.group(1)
+    cid=capture(r'\bContract\s+(?:ID|No\.)\s+(DEMO-[A-Z0-9]+(?:-[A-Z0-9]+)*)\b','contract_id')
+    sid=capture(r'\bSupplier\s+ID\s+(DEMO-S-[A-Z0-9]+(?:-[A-Z0-9]+)*)\b','supplier_id')
+    start=capture(r'\bvalid from\s+(\d{4}-\d{2}-\d{2})','start_date')
+    end=capture(r'\bvalid (?:through|from\s+\d{4}-\d{2}-\d{2}\s+to)\s+(\d{4}-\d{2}-\d{2})','end_date')
+    cap=capture(r'(?:\bValue cap\s*\(INR\)|\bnot exceed INR)\s+([\d,]+(?:\.\d+)?)(?=\s|$)','value_cap')
+    consumed=re.search(r'\bConsumed value\s*\(INR\)\s+([\d,]+(?:\.\d+)?)(?=\s|$)',text,re.I)
+    if re.search(r'\bConsumed value',text,re.I) and not consumed:
+        raise ValueError('Cannot extract demo contract field: consumed_value')
+    lines=[]
+    for m in re.finditer(r'\bItem code\s+(DEMO-[A-Z0-9]+(?:-[A-Z0-9]+)*)\s+Description\s+(.+?)\s+Unit of measure\s+([A-Z]{2,5})\s+Unit rate\s*\(INR\)\s+([\d,]+(?:\.\d+)?)(?=\s|$)',text,re.I|re.S):
+        code,desc,uom,rate=m.groups()
+        lines.append({'item_code':code.upper(),'description':' '.join(desc.split()),'uom':uom.upper(),'rate':str(number(rate))})
+    if not lines:
+        for m in re.finditer(r'^\d+\s+(DEMO-[A-Z0-9]+(?:-[A-Z0-9]+)*)\s+(.+?)\s+([A-Z]{2,5})\s+([\d,]+(?:\.\d+)?)\s*$',text,re.M):
+            code,desc,uom,rate=m.groups()
+            lines.append({'item_code':code,'description':desc,'uom':uom,'rate':str(number(rate))})
+    expected_lines=len(re.findall(r'\bItem code\b',text,re.I))+len(re.findall(r'^\d+\s+DEMO-',text,re.M))
+    if not lines or len(lines)!=expected_lines: raise ValueError('Incomplete demo contract lines extracted; enter fields manually')
+    return {'contract_id':cid,'supplier_id':sid.upper(),'start_date':start,'end_date':end,'value_cap':str(number(cap)),'consumed_value':str(number(consumed[1])) if consumed else '0','lines':lines,'provenance':{'type':'fictional_demo_pdf','sha256':digest(text),'extracted_text':text,'signature_verified':False}}
+
 def _validate_contract(contract,data):
     from datetime import date
     if contract['supplier_id'] not in data.suppliers: raise ValueError('Unknown contract supplier')
     if date.fromisoformat(contract['start_date'])>date.fromisoformat(contract['end_date']): raise ValueError('Contract validity reversed')
     if number(contract['value_cap'])<=0 or number(contract['consumed_value'])<0: raise ValueError('Invalid contract ceiling')
     if number(contract['consumed_value'])>number(contract['value_cap']): raise ValueError('Consumption exceeds cap')
+    if 'delivery_within_validity' in contract and not isinstance(contract['delivery_within_validity'], bool):
+        raise ValueError('Contract delivery validity obligation must be boolean')
     seen=set()
     for line in contract['lines']:
         item=data.items.get(line['item_code'])
         if not item or item['uom']!=line['uom'] or number(line['rate'])<=0: raise ValueError('Unknown item, mismatched UoM or invalid contract rate')
+        if 'delivery_commitment' in line:
+            commitment = line['delivery_commitment']
+            if not isinstance(commitment, dict) or set(commitment) != {'date', 'quantity'}:
+                raise ValueError('Delivery commitment requires a date and quantity')
+            date.fromisoformat(commitment['date'])
+            if number(commitment['quantity']) <= 0:
+                raise ValueError('Delivery commitment quantity must be positive')
         if line['item_code'] in seen: raise ValueError('Duplicate contract item')
         seen.add(line['item_code'])
     if not seen: raise ValueError('Contract requires lines')

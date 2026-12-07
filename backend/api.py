@@ -27,7 +27,7 @@ from .security import authenticate,user,require,require_owner,DEMO,configure_ses
 from .suppliers import preferred
 from .amendments import policy_diff as field_diff
 from .investigations.routes import install as install_investigations
-from .investigations.workflow import check_approval as check_investigation_approval
+from .investigations.workflow import check_approval as check_investigation_approval, lock_purchase_review
 from .language import interpret
 from .chat import parse_message
 from .workspace import workspace_mode,isolated_demo,WrongWorkspaceError,assert_demo_rows,assert_demo_text
@@ -613,8 +613,9 @@ def contracts(as_of:date|None=None,offset:int=Query(0,ge=0),limit:int=Query(50,g
 async def upload_contract(file:UploadFile=File(...),actor=Depends(user)):
     consume_rate_limit(actor,'contract-upload',20)
     require(actor,'admin','buyer'); raw=await content(file,{'.pdf'}); source=pdf_text(raw,allow_empty=True)
-    if isolated_demo():assert_demo_text(source)
-    try: proposed=extract_contract(raw); error=None
+    demo = isolated_demo()
+    if demo: assert_demo_text(source)
+    try: proposed=extract_contract(raw, demo=demo); error=None
     except ValueError as exc: proposed=None; error=str(exc)
     proposal_id='CP-'+uuid4().hex
     with Session.begin() as s:
@@ -660,6 +661,7 @@ def commit_requirement(s,run_id,requirement_id,actor,reason):
     db.transaction_lock(s,db.CATALOG_LOCK)
     locked_contracts={c.id:c for c in s.scalars(select(Contract).order_by(Contract.id).with_for_update())}
     db.transaction_lock(s,db.POLICY_CALENDAR_LOCK)
+    lock_purchase_review(s)
     policy_snapshot=policies(s,lock=True)
     r=get(s,RequirementRecord,run_id+':'+requirement_id,lock=True)
     if r.payload['approval_status']!='pending': raise HTTPException(409,'Requirement already actioned')
@@ -735,6 +737,7 @@ def override_requirement(requirement_id:str,body:OverrideBody,run_id:str,actor=D
     with mutation_lock,Session.begin() as s:
         db.transaction_lock(s,db.CATALOG_LOCK)
         db.transaction_lock(s,db.POLICY_CALENDAR_LOCK)
+        lock_purchase_review(s)
         r=get(s,RequirementRecord,run_id+':'+requirement_id,lock=True)
         if r.payload['approval_status']!='pending': raise HTTPException(409,'Requirement already actioned')
         ensure_current_policy(s,r.payload)
@@ -782,7 +785,10 @@ def chat_message(body:ChatBody,actor=Depends(user)):
     if isolated_demo():assert_demo_text(body.message)
     consume_rate_limit(actor,'chat',120)
     from .ai.config import settings
-    if settings().enabled or settings().rag_enabled:
+    from .investigations.fixtures import enabled as portfolio_enabled
+    with Session() as s:
+        use_coordinator = settings().enabled or settings().rag_enabled or portfolio_enabled(s)
+    if use_coordinator:
         from .ai.coordinator import respond
         return respond(Session,mutation_lock,body,actor)
     with mutation_lock,Session.begin() as s:

@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from .. import db
 from ..security import consume_rate_limit, user
-from . import evidence, fixtures as fx, workflow
+from . import evidence, fixtures as fx, planning, quotations, workflow
 from .schemas import InvestigationEvidence, InvestigationIndex, InvestigationResponse
 
 
@@ -27,17 +27,24 @@ class StartRequirement(Input):
     run_id: str = Field(min_length=1, max_length=100)
     requirement_id: str = Field(min_length=1, max_length=100)
     proposed_order_date: date | None = None
+    objective: planning.Objective = "review_options"
+    provider: Literal["deterministic", "openai"] = "deterministic"
+    fictional_prompt_approved: bool = False
 
 
 class Command(Input):
     expected_revision: int = Field(ge=0)
-    action: Literal["advance", "clarify", "pause", "resume", "retry", "refresh", "recheck", "prepare_review"]
+    action: Literal["advance", "clarify", "correct_specification", "correct_delivery", "pause", "resume", "retry", "refresh", "recheck", "prepare_review"]
     item_code: Literal["PORT-PUMP-CI", "PORT-PUMP-SS"] | None = None
     specification: str | None = Field(default=None, min_length=1, max_length=120)
+    field_name: str | None = Field(default=None, min_length=1, max_length=120)
+    delivery_date: date | None = None
 
 
 def install(app, factory, lock):
     router = APIRouter(prefix="/api/investigations", tags=["Portfolio Investigations"])
+
+    quotations.install(router, factory, lock)
 
     @router.get("", response_model=InvestigationIndex)
     def list_cases(actor=Depends(user)):
@@ -75,6 +82,7 @@ def install(app, factory, lock):
             workflow.require_workspace(session, actor)
             case = workflow.create_for_requirement(
                 session, actor, body.run_id, body.requirement_id, body.proposed_order_date,
+                body.objective, body.provider, body.fictional_prompt_approved,
             )
             return workflow.public_case(session, actor, case)
 
@@ -99,7 +107,7 @@ def install(app, factory, lock):
                 workflow.lock_review_inputs(session, actor, case)
             case = workflow.get_case(session, actor, case_id, lock=True)
             workflow.check_revision(case, body.expected_revision)
-            workflow.transition(session, actor, case, body.action, body.item_code, body.specification)
+            workflow.transition(session, actor, case, body.action, body.item_code, body.specification, body.field_name, body.delivery_date)
             return workflow.public_case(session, actor, case)
 
     @router.get("/{case_id}/evidence/{evidence_id}", response_model=InvestigationEvidence)

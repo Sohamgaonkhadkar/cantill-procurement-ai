@@ -215,3 +215,58 @@ test("investigates the saved valve requirement from Buyer Inbox", async ({
     page.getByRole("heading", { name: "Review before committing" }),
   ).toBeVisible();
 });
+
+test("administrator reviews a quotation draft before approving evidence", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.CORVO_VALVE_FIXTURE !== "true",
+    "Seed the fictional valve fixture",
+  );
+  await page.goto("/");
+  await page.getByLabel("Role", { exact: true }).selectOption("admin");
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: "Investigations", exact: true })
+    .click();
+  await page.getByText("Review a supplier quotation", { exact: true }).click();
+  await page.getByLabel("Quotation document").setInputFiles({
+    name: "fictional-offer.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        quote_id: "BROWSER-" + Date.now(),
+        revision: 1,
+        supplier_id: "VALVE-B",
+        item_code: "FICTIONAL-CONTROL-VALVE",
+        quantity: "120.5",
+        unit: "NOS",
+        currency: "INR",
+        unit_price: "3900.25",
+        issued: "2027-09-16",
+        validity: "2027-10-10",
+        delivery: "2027-10-12",
+        confirmed: true,
+      }),
+    ),
+  });
+  await page.getByRole("button", { name: "Extract quotation draft" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Check the extracted terms" }),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Unit price/ })).toHaveValue(
+    "3900.25",
+  );
+  await page
+    .getByRole("textbox", { name: "Review reason" })
+    .fill("Reviewed the fictional terms against the attached offer.");
+  await page
+    .getByRole("button", { name: "Approve quotation evidence" })
+    .click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Quotation evidence approved." }),
+  ).toBeVisible();
+});
