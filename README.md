@@ -215,3 +215,8 @@ Unsupported amendment wording needs faithful structured authoring and human revi
 | [VALIDATION.md](VALIDATION.md) | Executed tests, private original-data checks, synthetic rehearsals and production observations |
 | [BLIND_TEST_READINESS.md](BLIND_TEST_READINESS.md) | Access, freeze and actual output-submission procedure |
 | [Asset credits](frontend/ASSET_CREDITS.md) | Attribution for the photographs, footage and original visuals actually used |
+
+
+## Hosted portfolio candidate
+
+The portfolio branch includes a TLS-backed Vercel build profile with a dedicated role, database, schema and private sign-in. The production site and the frozen assessment Git branch are separate from this verified local build. [Vercel release procedure](docs/VERCEL_PORTFOLIO.md)

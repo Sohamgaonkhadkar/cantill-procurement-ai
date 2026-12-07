@@ -12,6 +12,7 @@ from ..ai.knowledge import index_policy, store_document
 from ..domain import Data
 from ..policy import initial_policy
 from ..service import save_data
+from ..workspace import hosted_portfolio, hosted_portfolio_requested
 
 VERSION = "pumps-v1"
 WORKSPACE = "corvo_portfolio"
@@ -80,6 +81,8 @@ def question_for_pumps(question):
 
 
 def workspace_database(url):
+    if hosted_portfolio_requested():
+        return hosted_portfolio(url)
     parsed = make_url(url)
     if parsed.drivername.startswith("sqlite"):
         return bool(parsed.database and parsed.database.endswith(f"/{WORKSPACE}.db"))
@@ -89,7 +92,7 @@ def workspace_database(url):
 def enabled(session):
     return (
         getenv("CORVO_PORTFOLIO_ENABLED") == "true"
-        and workspace_database(session.bind.url)
+        and workspace_database(session.get_bind().engine.url)
         and (marker := session.get(db.Dataset, MARKER)) is not None
         and marker.payload == {"fixture": VERSION}
     )
@@ -168,8 +171,8 @@ def quote_document(session, key, supplier, price, delivery, *, owner=None, scope
 
 
 def seed(session):
-    if not workspace_database(session.bind.url):
-        raise ValueError("Seed only a dedicated local corvo_portfolio database")
+    if not workspace_database(session.get_bind().engine.url):
+        raise ValueError("Seed only a dedicated corvo_portfolio database")
     marker = session.get(db.Dataset, MARKER)
     if marker:
         if marker.payload != {"fixture": VERSION}:

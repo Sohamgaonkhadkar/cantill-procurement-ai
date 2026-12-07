@@ -213,13 +213,27 @@ def connect(url=None):
     if os.getenv('VERCEL') and not (url or os.getenv('DATABASE_URL')):
         raise RuntimeError('Persistent DATABASE_URL is required on Vercel; SQLite fallback is disabled')
     url=url or os.getenv('DATABASE_URL','sqlite:///.private/corvo.db')
-    from .workspace import check_workspace_database
+    from .workspace import check_workspace_database, hosted_portfolio_requested, PORTFOLIO_DATABASE, PORTFOLIO_ROLE, PORTFOLIO_SCHEMA
     check_workspace_database(url)
     if url.startswith('postgres://'): url=url.replace('postgres://','postgresql+psycopg://',1)
     if url.startswith('postgresql://'): url=url.replace('postgresql://','postgresql+psycopg://',1)
     if url.startswith('sqlite:///.private/'): Path('.private').mkdir(exist_ok=True)
     options={'connect_args':{'check_same_thread':False}} if url.startswith('sqlite') else {'connect_args':{'prepare_threshold':None,'connect_timeout':20},'pool_size':2,'max_overflow':1,'pool_recycle':240}
     engine=create_engine(url,**options,pool_pre_ping=True,hide_parameters=True)
+    if hosted_portfolio_requested():
+        @event.listens_for(engine, "connect")
+        def verify_portfolio_identity(connection, _):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT current_database(), current_user, current_schema(), "
+                    "r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls, "
+                    "EXISTS (SELECT 1 FROM pg_auth_members WHERE member = r.oid) "
+                    "FROM pg_roles r WHERE r.rolname = current_user"
+                )
+                identity = cursor.fetchone()
+            connection.rollback()
+            if identity != (PORTFOLIO_DATABASE, PORTFOLIO_ROLE, PORTFOLIO_SCHEMA, False, False):
+                raise RuntimeError("Hosted portfolio database identity or privileges do not match its configuration")
     if url.startswith('sqlite'):
         @event.listens_for(engine,'connect')
         def configure(dbapi,_):

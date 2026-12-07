@@ -30,8 +30,9 @@ from .investigations.routes import install as install_investigations
 from .investigations.workflow import check_approval as check_investigation_approval, lock_purchase_review
 from .language import interpret
 from .chat import parse_message
-from .workspace import workspace_mode,isolated_demo,WrongWorkspaceError,assert_demo_rows,assert_demo_text
+from .workspace import workspace_mode,isolated_demo,WrongWorkspaceError,assert_demo_rows,assert_demo_text,hosted_portfolio_requested
 from .security import portfolio_role_passwords,public_passwords
+from .investigations.fixtures import enabled as portfolio_enabled
 from .security import consume_rate_limit
 from .schemas import RunResponse,Page,LoginResponse,RequirementResponse,PolicyResponse,PolicyDefinition,ComparisonResponse,SimulationResponse,ActionResponse,ChatResponse,ProcessingResult
 
@@ -191,8 +192,15 @@ def run_query(actor):
 
 @app.get('/health',tags=['System'])
 def health():
-    with Session() as s: s.execute(text('SELECT 1'))
-    return {'status':'ok','database':'connected','demo_mode':DEMO}
+    with Session() as s:
+        s.execute(text('SELECT 1'))
+        hosted = hosted_portfolio_requested()
+        if hosted and not portfolio_enabled(s):
+            raise HTTPException(503, 'Hosted portfolio metadata is not ready')
+    result = {'status':'ok','database':'connected','demo_mode':DEMO}
+    if hosted:
+        result.update(workspace_mode='portfolio', revision=os.getenv('VERCEL_GIT_COMMIT_SHA'))
+    return result
 @app.post('/api/auth/login',tags=['Authentication'],response_model=LoginResponse)
 def sign_in(body:LoginBody):
     if bool(body.username)==bool(body.role): raise ValueError('Supply exactly one of username or role')
@@ -200,13 +208,14 @@ def sign_in(body:LoginBody):
 @app.get('/api/auth/options',tags=['Authentication'],response_model=AuthOptions)
 def auth_options():
     with Session() as s:
-        portfolio_passwords=portfolio_role_passwords(s)
+        portfolio_mode=portfolio_enabled(s)
+        portfolio_passwords=portfolio_role_passwords(s) if portfolio_mode else {}
     enabled=submission_access()
     passwords=portfolio_passwords or (public_passwords() if enabled else {})
     return {'submission_access':enabled,'registration_enabled':registration_enabled(),
             'roles':[{'role':role,'password':password} for role,password in passwords.items()],
-            'workspace_mode':'portfolio' if portfolio_passwords else workspace_mode(),
-            'demo_url':None if portfolio_passwords else os.getenv('PUBLIC_DEMO_URL') or None}
+            'workspace_mode':'portfolio' if portfolio_mode else workspace_mode(),
+            'demo_url':None if portfolio_mode else os.getenv('PUBLIC_DEMO_URL') or None}
 
 @app.post('/api/auth/register',tags=['Authentication'],response_model=LoginResponse,status_code=201,description='Create a requester account only in the isolated fictional demo or local development when enabled. Hosted assessment registration returns 403; assessment identities must be provisioned privately by the owner.')
 def register(body:RegisterBody,request:Request):
@@ -238,7 +247,7 @@ def register(body:RegisterBody,request:Request):
 @app.get('/api/auth/me',tags=['Authentication'])
 def me(actor=Depends(user)):
     with Session() as s:
-        mode='portfolio' if portfolio_role_passwords(s) else workspace_mode()
+        mode='portfolio' if portfolio_enabled(s) else workspace_mode()
     return {'id':str(actor),'role':role_of(actor),'demo_mode':DEMO,'access_scope':getattr(actor,'access_scope','standard'),'workspace_mode':mode}
 @app.post('/api/auth/logout',tags=['Authentication'])
 def logout(actor=Depends(user)):
@@ -785,7 +794,6 @@ def chat_message(body:ChatBody,actor=Depends(user)):
     if isolated_demo():assert_demo_text(body.message)
     consume_rate_limit(actor,'chat',120)
     from .ai.config import settings
-    from .investigations.fixtures import enabled as portfolio_enabled
     with Session() as s:
         use_coordinator = settings().enabled or settings().rag_enabled or portfolio_enabled(s)
     if use_coordinator:

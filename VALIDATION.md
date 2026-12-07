@@ -2,6 +2,10 @@
 
 Reviewed **18 November 2026**. Results describe executed checks, not a predicted assessment score. Private source documents, credentials, master snapshots and rehearsal artifacts remain outside Git.
 
+## Vercel candidate profile
+
+The full `scripts.build_vercel` command completed on the local test host with the hosted portfolio profile, Vite investigation routes and migrations through `007`. PostgreSQL TLS verification exercised a restricted portfolio role and its own schema. The first controlled bootstrap error rolled the schema changes back, and two successive corrected bootstraps succeeded. The hosted-style API smoke checked private buyer sign-in, denial of public passwords and identity administration, and the fictional PN40 valve brief at RFQ / INR 576,000. No purchasing action was submitted in the smoke. Vercel device authorization and hosted database provisioning remained pending and no production deployment was promoted. [Release procedure](docs/VERCEL_PORTFOLIO.md)
+
 ## Portfolio release-candidate verification · 7 December 2026
 
 | Check | Observed result |

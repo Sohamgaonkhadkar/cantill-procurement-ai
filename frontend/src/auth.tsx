@@ -316,7 +316,7 @@ export function Login() {
               }}
             >
               <option value="role">
-                {portfolioWorkspace ||
+                {(portfolioWorkspace && Boolean(roleOptions?.roles.length)) ||
                 options.data?.workspace_mode === "demo" ||
                 routedDemo
                   ? "Controlled role account · automatic password"

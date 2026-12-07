@@ -7,7 +7,7 @@ from fastapi.security import HTTPBearer,HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from .db import User,AuthSession,AuthThrottle,Audit,now as timestamp
-from .workspace import isolated_demo,DEMO_PASSWORDS
+from .workspace import isolated_demo,DEMO_PASSWORDS,hosted_portfolio_requested
 from .investigations.fixtures import ROLE_PASSWORDS as PORTFOLIO_ROLE_PASSWORDS, enabled as portfolio_enabled
 
 SECRET=os.getenv('SESSION_SECRET') or secrets.token_hex(32)
@@ -16,21 +16,26 @@ ROLES={'requester','buyer','admin'}
 SUBMISSION_PASSWORDS={'requester':'corvo-requester-demo'}
 
 def submission_access():
-    return isolated_demo() or (DEMO and not os.getenv('VERCEL') and os.getenv('SUBMISSION_ACCESS','false').lower()=='true')
+    return not hosted_portfolio_requested() and (isolated_demo() or (DEMO and not os.getenv('VERCEL') and os.getenv('SUBMISSION_ACCESS','false').lower()=='true'))
 
 def public_passwords():
     return DEMO_PASSWORDS if isolated_demo() else SUBMISSION_PASSWORDS
 
 def portfolio_role_passwords(session):
-    return PORTFOLIO_ROLE_PASSWORDS if DEMO and not isolated_demo() and portfolio_enabled(session) else {}
+    return PORTFOLIO_ROLE_PASSWORDS if DEMO and not hosted_portfolio_requested() and not isolated_demo() and portfolio_enabled(session) else {}
 
 def registration_enabled():
-    return os.getenv('PUBLIC_REGISTRATION','false').lower()=='true' and (DEMO or isolated_demo())
+    return not hosted_portfolio_requested() and os.getenv('PUBLIC_REGISTRATION','false').lower()=='true' and (DEMO or isolated_demo())
 
 def account_allowed(account):
     # Public self-registration is not evidence of assessment authorization.
     # Owner-created individuals have an explicit scope, including legacy users.
     return DEMO or isolated_demo() or account.payload.get('type')!='individual' or 'access_scope' in account.payload or account.payload.get('provisioned_by_owner') is True
+if hosted_portfolio_requested():
+    passwords = [os.getenv(role.upper() + "_PASSWORD", "") for role in sorted(ROLES)]
+    if (len(os.getenv("SESSION_SECRET", "")) < 32 or len(set(passwords)) != len(ROLES)
+            or any(len(password) < 15 or password in PORTFOLIO_ROLE_PASSWORDS.values() for password in passwords)):
+        raise RuntimeError("Configure a separate session secret and three private hosted portfolio passwords")
 if not DEMO and (not os.getenv('SESSION_SECRET') or any(not os.getenv(r.upper()+'_PASSWORD') for r in ROLES)):
     raise RuntimeError('Production requires SESSION_SECRET and all three role passwords')
 _sessions=None
@@ -151,7 +156,7 @@ def require(actor,*roles):
 
 def require_owner(actor):
     require(actor,'admin')
-    if isolated_demo():
-        raise HTTPException(403,'Public demo accounts cannot administer identities or replace master data')
+    if isolated_demo() or hosted_portfolio_requested():
+        raise HTTPException(403,'Hosted fictional accounts cannot administer identities or replace master data')
     if getattr(actor,'access_scope','standard')=='evaluation':
         raise HTTPException(403,'Evaluator accounts cannot administer identities or replace assessment data')

@@ -117,4 +117,4 @@ flowchart LR
     Assessment[Existing Vercel assessment] --> Private[(Assessment resources)]
 ```
 
-The portfolio app requires its feature flag, dedicated loopback database identity and seed marker. The single-host Compose configuration is designed for Linux host networking and a loopback-only API. Serving portfolio investigations from Vercel requires a separately implemented and verified hosted isolation mode. No persistent job worker is part of the checkpoint design.
+The portfolio app requires its feature flag, dedicated loopback database identity and seed marker. The single-host Compose configuration is designed for Linux host networking and a loopback-only API. The Vercel candidate mode uses a dedicated TLS database, role and schema. [Hosted release procedure](VERCEL_PORTFOLIO.md) No persistent job worker is part of the checkpoint design.

@@ -54,7 +54,7 @@ The role and scope tests cover requester denial, owner-only quotation exclusion,
 | Contract and date semantics | Separates order date, request policy date, quotation validity and confirmed delivery. Structured contract delivery commitments are evaluated separately from validity obligations. The portfolio remains a planned-date simulation. Historical replay of superseded quotation documents and operational action-time semantics are incomplete. |
 | Review and procurement route coverage | Existing routes remain visible. The investigation handoff supports RFQ, RFP and compatible contract PO. Evidence options for other routes and arbitrary grouped allocation behavior need additional validation. |
 | CI and packaging | The GitHub Actions workflow is defined locally. No hosted CI run is claimed. The Compose configuration parses, but the Docker image build was blocked by workspace storage exhaustion and Python index certificate trust. |
-| Vercel and GitHub | The old hosted assessment remains in service. The portfolio requires a separately isolated hosted configuration and authenticated project access. The brief did not authorize publication. |
+| Vercel and GitHub | The old hosted assessment remains in service. The portfolio has a separate hosted configuration verified against local PostgreSQL. An actual production deployment still needs authenticated project access and hosted database provisioning. The brief did not authorize publication. |
 
 Core code is suitable for local technical review. The full mandate is not yet ready for a hosted release. No new framework, autonomous purchasing action, or public administrator role was introduced.
 
@@ -72,4 +72,6 @@ git push origin HEAD:refs/heads/portfolio/corvo-2
 git ls-remote origin refs/heads/portfolio/corvo-2
 ```
 
-A future Vercel release needs explicit approval, a separate project and data store, a verified hosted isolation guard, and a hosted revision and workflow check. Reuse of the assessment project or its data is outside this release.
+A future Vercel release needs explicit approval, a separate project and data store, verification of the hosted isolation guard against provider resources, and a hosted revision and workflow check. Reuse of the assessment project or its data is outside this release.
+
+[Hosted release procedure](docs/VERCEL_PORTFOLIO.md)
