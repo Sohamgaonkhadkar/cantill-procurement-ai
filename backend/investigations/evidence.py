@@ -1,6 +1,7 @@
 """Scoped tools and deterministic reconciliation for the pump workflow."""
 from collections import defaultdict
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
 
@@ -17,6 +18,7 @@ from ..engine import process
 from ..service import current_data
 from ..suppliers import eligible, history_for
 from . import fixtures as fx
+from .context import RequirementContext, inputs, signature
 
 SUPPORTED_ROUTES = {"RFQ", "RFP", "CONTRACT_PO"}
 
@@ -26,8 +28,11 @@ class Quote(BaseModel):
     supplier_id: str
     item_code: str
     unit_price: str
-    quantity: int = Field(gt=0)
-    delivery: date
+    quantity: Decimal = Field(gt=0)
+    delivery: date | None = None
+    validity: date | None = None
+    confirmed: bool = False
+    specifications: dict[str, str] = Field(default_factory=dict)
 
 
 def bound_transaction(session):
@@ -43,6 +48,12 @@ def snapshot(session, actor, scenario, item):
     policy = read_in_session(session, actor, "get_active_policy", {"as_of_date": scenario.as_of})["result"]["policy"]
     history_days = max(policy["parameters"]["history_days"], policy["parameters"]["preferred_days"])
     history = history_for(data, item, date.fromisoformat(scenario.as_of), history_days, active_only=False)
+    if isinstance(scenario, RequirementContext):
+        return Data(
+            data.items, data.suppliers, data.plants, history,
+            [contract for contract in data.contracts
+             if any(line["item_code"] == item for line in contract["lines"])],
+        ), policy
     contract_ids = {contract[0] for contract in fx.CONTRACTS}
     scoped = Data(
         {key: value for key, value in data.items.items() if key in fx.ITEMS},
@@ -55,8 +66,10 @@ def snapshot(session, actor, scenario, item):
     return scoped, policy
 
 
-def documents(session, actor, scenario, *, kind, version=None, expired=False):
-    statement = authorized_statement(actor, date.fromisoformat(scenario.as_of), version, kind, expired)
+def documents(session, actor, scenario, *, kind, version=None, expired=False, source_keys=()):
+    generic = isinstance(scenario, RequirementContext)
+    day = scenario.order_date if generic and kind == "quote" else scenario.as_of
+    statement = authorized_statement(actor, date.fromisoformat(day), version, kind, expired)
     # Sharing a review requires workspace-visible evidence, even when the case
     # owner happens to have personal access to an additional document.
     statement = statement.where(db.KnowledgeDocument.owner_id.is_(None),
@@ -67,10 +80,13 @@ def documents(session, actor, scenario, *, kind, version=None, expired=False):
             db.KnowledgeDocument.source_key.startswith("portfolio:quote:"),
             db.KnowledgeDocument.payload["portfolio_scope"].as_string().in_(scopes),
         )
+    elif kind == "quote":
+        statement = statement.where(
+            db.KnowledgeDocument.payload["item_code"].as_string() == scenario.source["item_code"],
+        )
     elif kind == "contract":
-        statement = statement.where(db.KnowledgeDocument.source_key.in_(
-            ["portfolio:contract:" + contract[0] for contract in fx.CONTRACTS]
-        ))
+        keys = source_keys if generic else ["portfolio:contract:" + contract[0] for contract in fx.CONTRACTS]
+        statement = statement.where(db.KnowledgeDocument.source_key.in_(keys))
     elif kind == "policy":
         statement = statement.where(db.KnowledgeDocument.source_key == "policy:" + version)
     rows = list(session.execute(statement.order_by(db.KnowledgeChunk.id).limit(51)))
@@ -96,18 +112,31 @@ def record_evidence(key, title, value):
     }
 
 
-def policy_contract_tool(session, actor, scenario, item, policy):
+def policy_contract_tool(session, actor, scenario, item, data, policy):
     """Read exact versioned clauses and contract terms, including historical expiry evidence."""
     policy_rows = documents(session, actor, scenario, kind="policy", version=policy["version"])
-    contract_rows = documents(session, actor, scenario, kind="contract", expired=True)
+    contract_rows = documents(
+        session, actor, scenario, kind="contract", expired=True,
+        source_keys=["contract:" + contract["contract_id"] for contract in data.contracts],
+    )
+    by_contract = {contract["contract_id"]: contract for contract in data.contracts}
     core = {key: policy[key] for key in ("version", "effective_date", "parameters", "rules")}
     references = {chunk.payload.get("section"): document_evidence(chunk, doc)
                   for chunk, doc in policy_rows if doc.source_hash == digest(core)}
     contracts = {}
     for chunk, doc in contract_rows:
-        if chunk.payload.get("contract_terms", {}).get("item_code") == item:
+        terms = chunk.payload.get("contract_terms", {})
+        if isinstance(scenario, RequirementContext):
+            contract = by_contract.get(doc.payload.get("contract_id"))
+            if contract and chunk.payload.get("section") == "validated terms":
+                core = {key: contract[key] for key in ("contract_id", "supplier_id", "start_date", "end_date", "value_cap", "lines")}
+                line = next((line for line in contract["lines"] if line["item_code"] == item), None)
+                if line and doc.source_hash == digest(core):
+                    terms = {"supplier_id": contract["supplier_id"], "item_code": item,
+                             "end_date": contract["end_date"], "rate": line["rate"], "value_cap": contract["value_cap"]}
+        if terms.get("item_code") == item:
             contracts.setdefault(doc.payload["contract_id"], []).append({
-                "terms": chunk.payload["contract_terms"], "source": document_evidence(chunk, doc),
+                "terms": terms, "source": document_evidence(chunk, doc),
             })
     return {
         "policy": policy["version"], "effective_date": policy["effective_date"], "policy_hash": digest(policy),
@@ -117,22 +146,33 @@ def policy_contract_tool(session, actor, scenario, item, policy):
 
 def sourcing_tool(session, actor, scenario, row, data, policy):
     """Simulate without creating any requirements, commitments, or ledger entries."""
-    result = process([row], data, [policy])
+    generic = isinstance(scenario, RequirementContext)
+    target = inputs(session, actor, scenario) if generic else None
+    rows = target["lines"] if generic else [row]
+    result = process(rows, data, [policy])
     if result["issues"] or len(result["requirements"]) != 1:
         raise ValueError("Backend could not resolve the request under the applicable policy")
     decision = result["requirements"][0]
     quotes = []
     if not scenario.missing_quotes:
-        for chunk, doc in documents(session, actor, scenario, kind="portfolio_quote"):
+        kind = "quote" if generic else "portfolio_quote"
+        for chunk, doc in documents(session, actor, scenario, kind=kind, expired=generic):
+            if "quote" not in chunk.payload:
+                continue
             quote = Quote.model_validate(chunk.payload["quote"])
             if quote.item_code == row["item_code"]:
-                quotes.append({"quote": quote.model_dump(mode="json"), "source": document_evidence(chunk, doc)})
+                terms = quote.model_dump(mode="json")
+                if generic:
+                    bounds = [day for day in (terms["validity"], doc.payload.get("expires_at")) if day]
+                    terms["validity"] = min(bounds) if bounds else None
+                quotes.append({"quote": terms, "source": document_evidence(chunk, doc)})
     return {
         "policy": policy["version"], "policy_hash": digest(policy), "decision": decision,
         "suppliers": data.suppliers, "quotes": quotes,
         "contracts": {contract["contract_id"]: contract for contract in data.contracts
                       if any(line["item_code"] == row["item_code"] for line in contract["lines"])},
         "history": data.history,
+        **({"source": scenario.source, "original": signature(target)} if generic else {}),
         "eligible_suppliers": sorted(key for key in data.suppliers if eligible(data, key, policy)),
     }
 
@@ -140,7 +180,7 @@ def sourcing_tool(session, actor, scenario, row, data, policy):
 def execute_tool(session, actor, scenario, row, name):
     data, policy = snapshot(session, actor, scenario, row["item_code"])
     if name == "policy_and_contract_evidence":
-        return policy_contract_tool(session, actor, scenario, row["item_code"], policy)
+        return policy_contract_tool(session, actor, scenario, row["item_code"], data, policy)
     if name == "sourcing_comparison":
         return sourcing_tool(session, actor, scenario, row, data, policy)
     raise ValueError("Unknown investigation tool")
@@ -150,12 +190,16 @@ def collect(session, actor, scenario, row):
     """Read both responsibilities from the same authoritative inputs for verification."""
     data, policy = snapshot(session, actor, scenario, row["item_code"])
     sources = ["policy:" + policy["version"]]
-    sources.extend("portfolio:contract:" + contract[0] for contract in fx.CONTRACTS)
-    sources.extend("portfolio:quote:" + key for key in ("DELTA", "HARBOR", "HARBOR-CONFLICT", "LOW", "NORTH-REV2"))
+    if isinstance(scenario, RequirementContext):
+        sources.extend("contract:" + contract["contract_id"] for contract in data.contracts)
+        sources.append("quote-item:" + row["item_code"])
+    else:
+        sources.extend("portfolio:contract:" + contract[0] for contract in fx.CONTRACTS)
+        sources.extend("portfolio:quote:" + key for key in ("DELTA", "HARBOR", "HARBOR-CONFLICT", "LOW", "NORTH-REV2"))
     for key in sorted(sources):
         lock_source(session, key, exclusive=False)
     return data, policy, {
-        "policy_and_contract_evidence": policy_contract_tool(session, actor, scenario, row["item_code"], policy),
+        "policy_and_contract_evidence": policy_contract_tool(session, actor, scenario, row["item_code"], data, policy),
         "sourcing_comparison": sourcing_tool(session, actor, scenario, row, data, policy),
     }
 
@@ -166,6 +210,8 @@ def build_brief(outputs):
     if policy["policy_hash"] != sourcing["policy_hash"]:
         raise ValueError("Policy evidence changed between reads")
     decision = sourcing["decision"]
+    source = sourcing.get("source")
+    required_delivery = source["need_by_date"] if source else decision["need_by_date"]
     findings, options, issues = [], [], []
     sources = {}
 
@@ -182,6 +228,11 @@ def build_brief(outputs):
         | {"valuation": decision["evidence"]["valuation"], "rule_trace": decision["evidence"]["rule_trace"],
            "suggested_suppliers": decision["suggested_supplier_ids"].split(";") if decision["suggested_supplier_ids"] else []},
     )
+    if source:
+        original = record_evidence(source["requirement_id"], "Original purchase requirement", sourcing["original"] | source)
+        findings.append({"text": "The brief is linked to the saved purchase requirement.", "evidence": refs(original)})
+        if signature(decision) != sourcing["original"]:
+            issue("requirement_decision_changed", "The current engine decision differs from the saved decision. Reprocess the requirement before preparing review.", original, engine)
     rule = next((entry["rule"] for entry in decision["evidence"]["rule_trace"] if entry["matched"]), None)
     clause = policy["policy_references"].get(rule)
     findings.append({
@@ -211,6 +262,10 @@ def build_brief(outputs):
         supplier = sourcing["suppliers"][candidate["supplier_id"]]
         status = "eligible" if candidate["usable"] and compatible else "rejected"
         reason = candidate["rejection"] or "Delivery and ceiling checks passed"
+        if source and candidate["usable"] and not contract["start_date"] <= source["proposed_order_date"] <= contract["end_date"]:
+            status, reason = "rejected", "Contract does not cover the proposed order date"
+        elif source and candidate["usable"] and source["specifications"]:
+            status, reason = "unresolved", "Contract evidence does not confirm the required specifications"
         if not compatible:
             reason = "Approved contract clause and backend terms could not be reconciled"
             issue("contract_source_conflict", f"Ask the contract owner to reconcile {key} against its backend terms.",
@@ -237,17 +292,24 @@ def build_brief(outputs):
         })
         distinct = {digest(entry["quote"]) for entry in entries}
         if len(distinct) > 1:
-            dates = sorted({entry["quote"]["delivery"] for entry in entries})
+            dates = sorted({entry["quote"]["delivery"] or "unconfirmed" for entry in entries})
             issue("quote_conflict", f"Ask {supplier['name']}’s records owner to confirm the approved delivery date and price. Recorded dates are {', '.join(dates)}.", *source_refs)
         for entry in entries:
             quote = entry["quote"]
             price = number(quote["unit_price"])
             status, reason = "eligible", "Eligible for competitive sourcing; confirm quote terms during review"
             if supplier_id not in sourcing["eligible_suppliers"]:
-                status, reason = "rejected", f"Supplier is {supplier['status']} or excluded by policy"
+                reason = "Supplier is excluded by policy" if supplier["status"] == "Active" else f"Supplier is {supplier['status']}"
+                status = "rejected"
             elif len(distinct) > 1:
                 status, reason = "unresolved", "Approved quotes disagree on offer terms"
-            elif quote["delivery"] > decision["need_by_date"] or quote["quantity"] < int(decision["quantity"]) or price <= 0:
+            elif source and quote["validity"] and quote["validity"] < source["proposed_order_date"]:
+                status, reason = "rejected", "Quotation expires before the proposed order date"
+            elif source and any(quote["specifications"].get(key) != value for key, value in source["specifications"].items()):
+                status, reason = "rejected", "Quotation does not confirm the required specifications"
+            elif not quote["delivery"] or (source and (not quote["confirmed"] or not quote["validity"])):
+                status, reason = "unresolved", "Confirmed delivery and quotation validity are required"
+            elif quote["delivery"] > required_delivery or number(quote["quantity"]) < number(decision["quantity"]) or price <= 0:
                 status, reason = "rejected", "Offer does not meet the delivery, quantity or positive-price requirement"
             total = price * number(decision["quantity"])
             calc = record_evidence(entry["source"]["id"], "Exact quote extension", {
@@ -256,7 +318,7 @@ def build_brief(outputs):
             options.append({
                 "id": entry["source"]["id"], "kind": "indicative quote", "supplier_id": supplier_id,
                 "supplier": supplier["name"], "status": status, "reason": reason, "unit_price": str(price),
-                "total": str(total), "remaining": None, "date": quote["delivery"],
+                "total": str(total), "remaining": None, "date": quote["delivery"] or "Unconfirmed",
                 "evidence": refs(master, calc, entry["source"]),
             })
         history = next((entry for entry in sourcing["history"] if entry["supplier_id"] == supplier_id), None)

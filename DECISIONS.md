@@ -2,6 +2,12 @@
 
 The supplied brief and policy were read before implementation. Original files, extracted text, detailed private checks and sample results remain in `.private/`, outside Git and Docker build context. This document explains implemented rules; it is not a copy of the source PDFs.
 
+## Saved requirement investigations
+
+- Reuse the original requirement for buyer review. A second run could split the purchasing and audit history across two decisions for the same source lines.
+- Treat PR creation, proposed order, quotation expiry and required delivery as distinct dates. Preserve the engine's request-date policy semantics and check quotation and contract availability at the proposed order date.
+- Use catalog-defined specification choices and approved structured evidence in the saved-requirement flow. Terms that lack confirmation leave the review on hold. Saved requirements and their sources stay local.
+
 ## Corvo 2.0 branch decisions
 
 | Decision | Reason and effect |

@@ -47,13 +47,23 @@ Open `http://127.0.0.1:3000` on the computer running the server. Select **Contro
 | Rejected quotes | Lowbank quotes ₹1,500 per unit, ₹750,000 total, and its supplier master is Blocked. Delta's 2 October arrival misses the need-by date. |
 | Alternative clarification | The 316L choice changes the item and activates the Harbor contract option at ₹2,350 per unit, ₹1,175,000 total, with ₹1,600,000 headroom in the seeded state. |
 
+## Investigate a saved requirement
+
+For a fictional control-valve example, run the optional fixture after bootstrap using the same database and environment variables:
+
+```bash
+.venv/bin/python -m portfolio.valve_fixture
+```
+
+In **Buyer Inbox**, search for `VALVES-001`, set the proposed order date to **20 September 2027**, and select **Investigate requirement**. Choose **PN40**, gather evidence, and verify the brief. The engine recommends RFQ. Supplier A offers the 120 units at ₹4,800 each for ₹576,000. The policy excludes supplier B, and supplier C’s quotation expires on 18 September. **Open buyer review** opens the original Decision X-Ray record. Preparing review creates no new purchase request or commitment.
+
 ## Follow a request through the code
 
 1. The React investigation view calls the authenticated API client. FastAPI reuses the bearer session, role guard, actor validation and request throttling. The investigation routes require buyer or admin and scope case access to the owning actor. [Investigation view](../frontend/src/pages/Investigations.tsx) · [API client](../frontend/src/api/investigations.ts) · [Routes](../backend/investigations/routes.py)
 2. The workflow stores the case, actor, request revision, pending clarification, execution trace and raw step results. Each checkpoint uses an optimistic revision and an expiring lease. The state moves from clarification to read, verification, and either a brief or an evidence hold. A pause saves the next checkpoint. Retrying an expired lease fences out the old worker. The standard path uses two checkpoints with at most two specialist tool calls per checkpoint. Ten checkpoint attempts cap work per case. Each step has a 12-second elapsed budget, 20-second lease, and PostgreSQL statement and lock limits. Review and evidence rechecks are explicit, separately throttled operations. [Workflow](../backend/investigations/workflow.py)
 3. The evidence tools run independent reads concurrently. Policy and contract evidence reuses the existing `get_active_policy` registry tool and authorized clause query. Exact joins use the selected policy version and approved workspace-visible documents. Contract terms are read even when the contract expired, with live headroom sourced from the ledger-backed backend record. The sourcing comparison calls the existing engine and supplier-eligibility rules and checks typed quote metadata against the request. Owner-only quote evidence is excluded from case output. [Evidence tools](../backend/investigations/evidence.py)
 4. The verifier reads the authoritative inputs again and compares the result fingerprint to the saved step outputs. It checks the indexed policy definition hash, reconciles signed terms with master records, and links specific claims to clause IDs and computed records. Quote conflicts pause the recommendation. Document instructions remain evidence text. Exact monetary values use Corvo's decimal arithmetic.
-5. Preparing a review makes a normal immutable Corvo run via `execute_run` and writes an investigation-to-run binding. Decision X-Ray calls the existing approval endpoint. For a bound run, the approval guard reauthorizes and verifies the current fingerprint inside the approval transaction. Corvo then rechecks policy, supplier, contract schedule and headroom before the human action is recorded. The guard also prevents a batch copy of a known case line from skipping its evidence gate. [Run service](../backend/service.py) · [Approval guard](../backend/investigations/workflow.py) · [Approval endpoint](../backend/api.py)
+5. The built-in pump case creates a normal immutable Corvo run via `execute_run` when review is prepared. A case opened from an existing requirement uses a separate requirement-scoped binding to the original record. Decision X-Ray calls the existing approval endpoint. For a bound run, the approval guard reauthorizes and verifies the current fingerprint inside the approval transaction. Corvo then rechecks policy, supplier, contract schedule and headroom before the human action is recorded. The guard also prevents a batch copy of a known case line from skipping its evidence gate. [Run service](../backend/service.py) · [Approval guard](../backend/investigations/workflow.py) · [Approval endpoint](../backend/api.py)
 
 Request Studio opens the conversational assistant in **Describe a request** and offers reviewed text and file intake under **Files and multiple items**. In a PostgreSQL smoke test, “What is the current procurement policy?” went through `POST /api/chat/messages`, a reserved chat turn, `policy_question` intent, the authenticated `get_active_policy` tool, and local grounding. It returned one backend citation and advanced the chat revision. [Coordinator](../backend/ai/coordinator.py) · [Tools](../backend/ai/tools.py) · [Retrieval](../backend/ai/retrieval.py) · [Provider](../backend/ai/provider.py) · [Grounding](../backend/ai/grounding.py) · [AI tests](../tests/test_ai.py)
 
@@ -92,6 +102,8 @@ The portfolio browser suite expects the built app on port 3000. It exercises a s
 
 ## Interview preparation
 
+[Engineering interview guide](INTERVIEW.md)
+
 1. Two workers receive the same expected case revision. How do both the reservation and finalization prevent stale output, and how does a crashed worker become retryable? Study `workflow.py`, migration `005_portfolio_investigations.py` and the competing-worker and expired-lease tests.
 2. Why does Delta's insufficient-headroom contract still set the ₹900,000 valuation, and where is that different from recommending a legal purchase? Walk through `engine.py`, `evidence.py`, and `api.py::commit_requirement`.
 3. Which controls keep an approved quote's embedded instruction or an owner-only document from influencing authorization, and what did the specialist evaluation measure? Study `evidence.py`, `planning.py`, `ai/retrieval.py`, and `portfolio/evaluate.py`.
@@ -103,6 +115,6 @@ The portfolio browser suite expects the built app on port 3000. It exercises a s
 
 ## Release status and scope
 
-Application revision `e5de88b` is on `portfolio/corvo-2`. The shared workflow supports multiple items and file formats, while Investigations remains a dedicated fictional pump exercise. The measured pilot supports a second review pass with current evidence. Broader investigation fixtures, durable background workers, live provider measurements and production load testing remain future work.
+Application revision `e5de88b` is on `portfolio/corvo-2`. The subsequent local revision adds cited investigations for saved requirements, with the optional fictional valve fixture. Arbitrary quotation document extraction, durable background workers, live model measurements, and production load testing are still open.
 
-The branch is ready for technical review. Production promotion is pending authenticated access to the Vercel project. See the release guide for live revision checks and current capabilities. [Corvo 2.0 branch guide](../docs/CORVO_2_0.md#verification-and-deployment)
+A hosted portfolio release needs a separate fictional deployment and authenticated Vercel project access. See the release guide for live revision checks and current capabilities. [Corvo 2.0 branch guide](../docs/CORVO_2_0.md#verification-and-deployment)

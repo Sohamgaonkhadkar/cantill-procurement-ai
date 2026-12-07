@@ -15,6 +15,8 @@ def lock_source(session,source_key,*,exclusive=True):
     transaction_lock(session,1000000000+int(digest(source_key)[:14],16),exclusive=exclusive)
 
 def store_document(session,source_key,title,sections,*,owner_id=None,classification='private',status='approved',metadata=None,source_hash=None):
+    if metadata and metadata.get("source_type") == "quote" and metadata.get("item_code"):
+        lock_source(session, "quote-item:" + metadata["item_code"])
     lock_source(session,source_key)
     metadata=metadata or {}
     if len(sections)>500:raise ValueError('At most 500 source sections per document')

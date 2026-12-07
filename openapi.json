@@ -6979,6 +6979,122 @@
         ]
       }
     },
+    "/api/investigations/from-requirement": {
+      "post": {
+        "tags": [
+          "Portfolio Investigations"
+        ],
+        "summary": "Start Requirement",
+        "operationId": "start_requirement_api_investigations_from_requirement_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequirement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvestigationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting action or record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request temporarily throttled; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage temporarily unavailable; retry later",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/investigations/{case_id}": {
       "get": {
         "tags": [
@@ -8365,6 +8481,19 @@
               }
             ],
             "title": "Item Code"
+          },
+          "specification": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specification"
           }
         },
         "additionalProperties": false,
@@ -8941,6 +9070,27 @@
         ],
         "title": "InvestigationBrief"
       },
+      "InvestigationClarification": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "options"
+        ],
+        "title": "InvestigationClarification"
+      },
       "InvestigationEvidence": {
         "properties": {
           "id": {
@@ -9217,6 +9367,93 @@
         ],
         "title": "InvestigationOption"
       },
+      "InvestigationRequirement": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "requirement_id": {
+            "type": "string",
+            "title": "Requirement Id"
+          },
+          "purchase_requests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purchase Requests"
+          },
+          "plant": {
+            "type": "string",
+            "title": "Plant"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "urgencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Urgencies"
+          },
+          "item_code": {
+            "type": "string",
+            "title": "Item Code"
+          },
+          "request_date": {
+            "type": "string",
+            "title": "Request Date"
+          },
+          "proposed_order_date": {
+            "type": "string",
+            "title": "Proposed Order Date"
+          },
+          "need_by_date": {
+            "type": "string",
+            "title": "Need By Date"
+          },
+          "approval_status": {
+            "type": "string",
+            "title": "Approval Status"
+          },
+          "specifications": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Specifications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "requirement_id",
+          "purchase_requests",
+          "plant",
+          "description",
+          "quantity",
+          "unit",
+          "urgencies",
+          "item_code",
+          "request_date",
+          "proposed_order_date",
+          "need_by_date",
+          "approval_status",
+          "specifications"
+        ],
+        "title": "InvestigationRequirement"
+      },
       "InvestigationResponse": {
         "properties": {
           "id": {
@@ -9275,8 +9512,35 @@
             "title": "Need By Date"
           },
           "quantity": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
             "title": "Quantity"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestigationRequirement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clarification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InvestigationClarification"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "type": "string",
@@ -9351,6 +9615,8 @@
           "request_date",
           "need_by_date",
           "quantity",
+          "source",
+          "clarification",
           "status",
           "attempts",
           "outstanding",
@@ -11013,6 +11279,41 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Start"
+      },
+      "StartRequirement": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Run Id"
+          },
+          "requirement_id": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Requirement Id"
+          },
+          "proposed_order_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Order Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "requirement_id"
+        ],
+        "title": "StartRequirement"
       },
       "UsageEntry": {
         "properties": {

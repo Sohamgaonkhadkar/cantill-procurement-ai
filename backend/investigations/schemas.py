@@ -81,6 +81,26 @@ class InvestigationHandoff(BaseModel):
     requirement_id: str
 
 
+class InvestigationRequirement(InvestigationHandoff):
+    purchase_requests: list[str]
+    plant: str
+    description: str
+    quantity: str
+    unit: str
+    urgencies: list[str]
+    item_code: str
+    request_date: str
+    proposed_order_date: str
+    need_by_date: str
+    approval_status: str
+    specifications: dict[str, str]
+
+
+class InvestigationClarification(BaseModel):
+    field: str
+    options: list[str]
+
+
 class InvestigationResponse(BaseModel):
     id: str
     actor: str
@@ -94,7 +114,9 @@ class InvestigationResponse(BaseModel):
     item: str | None
     request_date: str
     need_by_date: str
-    quantity: int
+    quantity: int | str
+    source: InvestigationRequirement | None
+    clarification: InvestigationClarification | None
     status: InvestigationStatus
     attempts: int
     outstanding: list[str]

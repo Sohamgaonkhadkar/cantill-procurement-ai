@@ -191,10 +191,19 @@ function CaseView({
     mutationFn: ({
       action,
       item,
+      specification,
     }: {
       action: InvestigationCommand;
       item?: string;
-    }) => investigations.command(data.id, data.revision, action, item),
+      specification?: string;
+    }) =>
+      investigations.command(
+        data.id,
+        data.revision,
+        action,
+        item,
+        specification,
+      ),
     onSuccess: (next) => {
       queryClient.setQueryData(caseKey(data.id), next);
       void queryClient.invalidateQueries({ queryKey: listKey });
@@ -252,11 +261,26 @@ function CaseView({
           {[
             ["Request date", data.request_date],
             ["Needed by", data.need_by_date],
-            ["Quantity", String(data.quantity)],
+            [
+              "Quantity",
+              data.source
+                ? `${data.quantity} ${data.source.unit}`
+                : String(data.quantity),
+            ],
             [
               "Specification",
-              data.item ? items[data.item] : "Awaiting confirmation",
+              data.source?.description ??
+                (data.item ? items[data.item] : "Awaiting confirmation"),
             ],
+            ...(data.source
+              ? [
+                  ["Proposed order", data.source.proposed_order_date],
+                  ["Plant", data.source.plant],
+                  ["Urgency", data.source.urgencies.join(", ")],
+                  ["Approval status", data.source.approval_status],
+                  ...Object.entries(data.source.specifications),
+                ]
+              : []),
           ].map(([key, value]) => (
             <div key={key}>
               <dt className="text-lavender">{key}</dt>
@@ -264,6 +288,15 @@ function CaseView({
             </div>
           ))}
         </dl>
+        {data.source ? (
+          <Link
+            className="inline-block text-sm text-mint underline"
+            to={`/decision-xray/${encodeURIComponent(data.source.requirement_id)}?run_id=${encodeURIComponent(data.source.run_id)}`}
+          >
+            View original requirement ·{" "}
+            {data.source.purchase_requests.join(", ")}
+          </Link>
+        ) : null}
       </section>
       <section
         className="surface-dark space-y-3 p-5"
@@ -281,7 +314,19 @@ function CaseView({
           </ul>
         ) : null}
         <div className="flex flex-wrap gap-2">
+          {data.clarification?.options.map((value) => (
+            <Button
+              key={value}
+              disabled={mutation.isPending}
+              onClick={() =>
+                mutation.mutate({ action: "clarify", specification: value })
+              }
+            >
+              {value}
+            </Button>
+          ))}
           {data.status === "awaiting_clarification" &&
+            !data.source &&
             Object.entries(items).map(([key, name]) => (
               <Button
                 key={key}

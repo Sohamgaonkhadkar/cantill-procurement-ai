@@ -166,3 +166,52 @@ test("unified intake repairs a file and shows requests from both runs", async ({
     page.getByRole("row").filter({ hasText: reference }),
   ).toBeVisible({ timeout: 15000 });
 });
+
+test("investigates the saved valve requirement from Buyer Inbox", async ({
+  page,
+}) => {
+  test.skip(
+    process.env.CORVO_VALVE_FIXTURE !== "true",
+    "Seed the optional fictional valve fixture first",
+  );
+  await page.goto("/");
+  await page.getByLabel("Role", { exact: true }).selectOption("buyer");
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: "Buyer Inbox", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: /Search item/ }).fill("VALVES-001");
+  await expect(
+    page.getByRole("row").filter({ hasText: "VALVES-001" }),
+  ).toBeVisible();
+  await page.getByLabel("Proposed order date").fill("2027-09-20");
+  await page.getByRole("button", { name: "Investigate requirement" }).click();
+  await expect(page).toHaveURL(/\/investigations\?case=/);
+  await expect(
+    page.getByText("Confirm pressure rating before comparing supplier offers."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "PN40", exact: true }).click();
+  await page.getByRole("button", { name: "Gather evidence" }).click();
+  await page.getByRole("button", { name: "Verify and build brief" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Investigation brief" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Quotation expires before the proposed order date"),
+  ).toBeVisible();
+  const original = page.getByRole("link", {
+    name: /View original requirement/,
+  });
+  await expect(original).toContainText("VALVES-001");
+  await page.getByRole("button", { name: "Prepare buyer review" }).click();
+  const review = page.getByRole("link", { name: "Open buyer review" });
+  await expect(review).toHaveAttribute(
+    "href",
+    (await original.getAttribute("href"))!,
+  );
+  await review.click();
+  await expect(
+    page.getByRole("heading", { name: "Review before committing" }),
+  ).toBeVisible();
+});

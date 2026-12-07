@@ -18,7 +18,7 @@ A policy-driven procurement platform that converts purchase requests into explai
 
 ## What changed in Corvo 2.0
 
-Request Studio combines the conversation and former Batch Lab workflows. Reviewable file imports and multi-item text go through a draft before processing. Overview gives users a searchable purchase history, and Buyer Inbox brings older pending work into one queue for buyers and admins. Policy Reactor keeps attachment provenance with the draft. The local portfolio also includes a fictional, cited buyer investigation. [Changes, walkthrough and release status](docs/CORVO_2_0.md) · [Local portfolio setup](portfolio/README.md)
+Request Studio combines the conversation and former Batch Lab workflows. Reviewable file imports and multi-item text go through a draft before processing. Overview gives users a searchable purchase history, and Buyer Inbox brings older pending work into one queue for buyers and admins. Policy Reactor keeps attachment provenance with the draft. In the local portfolio, buyers can investigate a saved requirement from Buyer Inbox or Decision X-Ray. The case preserves the original purchase lines, requests any configured specification confirmations, and links verified evidence back to the existing review. [Changes, walkthrough and release status](docs/CORVO_2_0.md) · [Local portfolio setup](portfolio/README.md)
 
 ## Access the right workspace
 

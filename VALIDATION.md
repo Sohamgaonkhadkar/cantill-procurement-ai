@@ -2,6 +2,21 @@
 
 Reviewed **18 November 2026**. Results describe executed checks, not a predicted assessment score. Private source documents, credentials, master snapshots and rehearsal artifacts remain outside Git.
 
+## Saved requirement verification · 7 December 2026
+
+| Check | Observed result |
+|---|---|
+| `.venv/bin/python -m pytest -q` | **324 passed, four skipped** on the default SQLite test run. |
+| `TEST_DATABASE_URL=… .venv/bin/python -m pytest -q tests/test_postgres_concurrency.py tests/test_mission_security.py` | **Seven passed** on a disposable PostgreSQL 16 database, including independent contract ceiling and distinct-reviewer checks. |
+| `CORVO_VALVE_FIXTURE=true npx playwright test --config playwright.portfolio.config.ts` | **Three passed** on Chromium against the migrated PostgreSQL portfolio workspace. The new test goes from Buyer Inbox to PN40 clarification, evidence verification and the original Decision X-Ray record. |
+| Portfolio production build, lint, and generated contract check | Passed. Vite still reports the existing dependency-comment and large-bundle warnings. |
+| Alembic and preview | Migration `007` was applied to fresh SQLite and PostgreSQL databases. The authenticated Cloud preview serves the fictional portfolio. |
+| Existing Vercel site | On this check, its advertised OpenAPI still lacked `/api/intake/extract` and `/api/investigations/from-requirement`. |
+
+The recorded PostgreSQL valve walkthrough used zero model tokens and cost USD 0 in provider charges. Its trace recorded 118 ms for the policy and contract read, 124 ms for the sourcing read, and 46 ms for verification. These are observations from one run, with two initial reads issued in parallel. The case recorded RFQ and INR 576,000, and linked its review to `RUN-5583d0eecc5907b417fe` / `REQ-3F99B47DD005`. The browser test stopped at the human review. The backend approval and stale-quotation tests took separate paths against disposable fictional databases.
+
+This slice covers catalog-defined clarification and approved structured evidence. General quotation document intelligence, adaptive model-led planning, and a hosted portfolio release are open. [Backend tests](tests/test_investigations.py) · [Browser tests](frontend/e2e/portfolio.spec.ts) · [Interview guide](portfolio/INTERVIEW.md)
+
 ## Corvo 2.0 branch checks
 
 The following results apply to application revision `e5de88b` on `portfolio/corvo-2`. The sections below retain the historical assessment results.

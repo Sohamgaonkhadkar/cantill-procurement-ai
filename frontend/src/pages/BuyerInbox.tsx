@@ -11,6 +11,7 @@ import {
 } from "@/components/Workflow";
 import { ErrorBlock, LoadingBlock } from "@/components/ui";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
+import { InvestigateRequirement } from "@/components/InvestigateRequirement";
 export default function BuyerInbox() {
   const selection = useRunSelection(true);
   const [paging, setPaging] = useState({ runId: "", offset: 0 });
@@ -138,11 +139,13 @@ export default function BuyerInbox() {
           {detail.error ? (
             <ErrorBlock error={detail.error} />
           ) : detail.data ? (
-            <ApprovalPanel
-              key={reviewRun + detail.data.id}
-              requirement={detail.data}
-              runId={reviewRun}
-            />
+            <div key={reviewRun + detail.data.id} className="space-y-4">
+              <InvestigateRequirement
+                requirement={detail.data}
+                runId={reviewRun}
+              />
+              <ApprovalPanel requirement={detail.data} runId={reviewRun} />
+            </div>
           ) : null}
         </aside>
       </div>

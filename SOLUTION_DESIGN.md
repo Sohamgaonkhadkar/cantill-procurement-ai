@@ -36,6 +36,16 @@ flowchart LR
 
 The engine takes explicit input rows, master data and policy snapshots. It does not perform HTTP calls or depend on browser state. The frontend displays server decisions and decimal strings; it does not implement a competing financial evaluator.
 
+## Investigating a saved requirement
+
+The buyer selects a pending requirement from Buyer Inbox or Decision X-Ray. The case stores its original identifiers, source line fingerprint, quantity, and a proposed order date. The source includes all grouped purchase lines. Catalog-defined specification questions are answered individually, with a request revision increment for each accepted answer.
+
+The specialist checks the policy effective on the request date and replays the exact lines against current master data through the existing procurement engine. It reads approved workspace quotations by catalog item and contract sources by exact contract ID. The comparison keeps valuation distinct from the exact amount extended from a quotation. Unconfirmed delivery, incompatible specifications, quote expiry and supplier exclusion disqualify an offer. A saved engine decision that no longer agrees with current evidence requires reprocessing before a review can be prepared.
+
+The verification checkpoint repeats the authoritative reads and hashes their results. Preparing review writes a requirement-scoped binding, then links back to the original Decision X-Ray record. The existing human approval transaction locks the requirement and checks the current investigation hash before running its ordinary policy, supplier, contract, duplicate commitment and approval-count validations. The built-in pump exercise still uses its own legacy binding because it begins before a requirement exists.
+
+Saved-requirement checks run locally in the marked fictional workspace. Eligible quotation evidence in this slice is supplied as approved structured records. General extraction and approval of quotation terms from arbitrary documents remains open. [Workflow](backend/investigations/workflow.py) · [Evidence checks](backend/investigations/evidence.py)
+
 ## Unified intake and cross-run review
 
 | Entry point | Input | State and authority |

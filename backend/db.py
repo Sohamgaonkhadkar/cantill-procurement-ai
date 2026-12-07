@@ -242,3 +242,11 @@ class InvestigationReview(Base):
     requirement_id: Mapped[str]
     request_revision: Mapped[int]
     fingerprint: Mapped[str]
+
+
+class RequirementInvestigationReview(Base):
+    __tablename__ = "requirement_investigation_reviews"
+    record_id: Mapped[str] = mapped_column(ForeignKey("run_requirements.id"), primary_key=True)
+    investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id"))
+    request_revision: Mapped[int]
+    fingerprint: Mapped[str]

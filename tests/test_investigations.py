@@ -284,3 +284,72 @@ def test_pump_intake_rejects_an_out_of_scope_request(port):
     client, _ = port
     request = "We need 900 valves by 20 October. Investigate our options."
     assert client.post("/api/investigations", json={"question": request}).status_code == 422
+
+
+@pytest.fixture
+def valve_requirement(port):
+    from portfolio.valve_fixture import save_quote, seed
+
+    client, factory = port
+    with factory.begin() as session:
+        body = seed(session)
+    return client, factory, body, save_quote
+
+
+def start_valve(client, body):
+    response = client.post("/api/investigations/from-requirement", json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_saved_control_valve_investigation_uses_existing_run(valve_requirement):
+    client, factory, body, _ = valve_requirement
+    denied = client.post("/api/investigations/from-requirement", json=body, headers=headers(client, "requester"))
+    assert denied.status_code == 403
+    assert client.post("/api/investigations/from-requirement", json={**body, "requirement_id": "missing"}).status_code == 404
+    assert client.post("/api/investigations/from-requirement",
+                       json={**body, "proposed_order_date": "2027-09-15"}).status_code == 422
+
+    case = start_valve(client, body)
+    assert case["id"] == start_valve(client, body)["id"]
+    assert case["source"]["purchase_requests"] == ["VALVES-001"]
+    assert case["clarification"] == {"field": "pressure rating", "options": ["PN16", "PN40"]}
+    action(client, case, "clarify", expected=409, specification="PN99")
+    case = action(client, case, "clarify", specification="PN40")
+    assert case["source"]["specifications"] == {"pressure rating": "PN40"}
+    assert case["request_revision"] == 2
+    case = action(client, action(client, case, "advance"), "advance")
+    assert case["status"] == "completed", case
+    brief = case["brief"]
+    assert brief["route"] == "RFQ"
+    options = {option["supplier_id"]: option for option in brief["options"]}
+    assert (options["VALVE-A"]["status"], options["VALVE-A"]["total"]) == ("eligible", "576000.0")
+    assert options["VALVE-B"]["reason"] == "Supplier is excluded by policy"
+    assert options["VALVE-C"]["reason"] == "Quotation expires before the proposed order date"
+    assert brief["recommended_option"] == options["VALVE-A"]["id"]
+    case = action(client, case, "prepare_review")
+    assert case["review"] == {key: body[key] for key in ("run_id", "requirement_id")}
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(db.Run)) == 1
+        assert session.scalar(select(func.count()).select_from(db.Commitment)) == 0
+    assert approval(client, case)["status"] == "approved"
+
+
+def test_saved_requirement_revalidates_changed_quote_before_approval(valve_requirement):
+    client, factory, body, save_quote = valve_requirement
+    case = action(client, start_valve(client, body), "clarify", specification="PN40")
+    case = action(client, action(client, case, "advance"), "advance")
+    case = action(client, case, "prepare_review")
+    with factory.begin() as session:
+        save_quote(session, "VALVE-A", "4800", "2027-10-11", delivery=None)
+    approval(client, case, expected=409)
+    stale = action(client, case, "recheck")
+    assert stale["status"] == "stale"
+    refreshed = action(client, stale, "refresh")
+    result = action(client, action(client, refreshed, "advance"), "advance")
+    assert result["status"] == "needs_evidence"
+    assert result["brief"]["recommended_option"] is None
+    assert "Confirmed delivery" in next(option for option in result["brief"]["options"]
+                                        if option["supplier_id"] == "VALVE-A")["reason"]
+    with factory() as session:
+        assert session.scalar(select(func.count()).select_from(db.Commitment)) == 0

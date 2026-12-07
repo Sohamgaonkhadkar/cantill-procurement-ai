@@ -1,4 +1,5 @@
 """Authenticated API for the local portfolio pilot."""
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,10 +23,17 @@ class Start(Input):
     fictional_prompt_approved: bool = False
 
 
+class StartRequirement(Input):
+    run_id: str = Field(min_length=1, max_length=100)
+    requirement_id: str = Field(min_length=1, max_length=100)
+    proposed_order_date: date | None = None
+
+
 class Command(Input):
     expected_revision: int = Field(ge=0)
     action: Literal["advance", "clarify", "pause", "resume", "retry", "refresh", "recheck", "prepare_review"]
     item_code: Literal["PORT-PUMP-CI", "PORT-PUMP-SS"] | None = None
+    specification: str | None = Field(default=None, min_length=1, max_length=120)
 
 
 def install(app, factory, lock):
@@ -40,7 +48,7 @@ def install(app, factory, lock):
             return {
                 "question": fx.QUESTION,
                 "items": fx.ITEMS,
-                "cases": [{"id": row.id, "label": fx.SCENARIOS[row.payload["scenario"]].label,
+                "cases": [{"id": row.id, "label": workflow.case_label(row.payload),
                            "status": row.payload["status"], "updated_at": row.updated_at} for row in rows],
             }
 
@@ -55,6 +63,18 @@ def install(app, factory, lock):
             case = workflow.create(
                 session, actor, fx.SCENARIOS[body.scenario], body.provider,
                 body.fictional_prompt_approved, question=body.question,
+            )
+            return workflow.public_case(session, actor, case)
+
+    @router.post("/from-requirement", status_code=201, response_model=InvestigationResponse)
+    def start_requirement(body: StartRequirement, actor=Depends(user)):
+        with factory()() as session:
+            workflow.require_workspace(session, actor)
+        consume_rate_limit(actor, "investigation.start", 25)
+        with lock, factory().begin() as session:
+            workflow.require_workspace(session, actor)
+            case = workflow.create_for_requirement(
+                session, actor, body.run_id, body.requirement_id, body.proposed_order_date,
             )
             return workflow.public_case(session, actor, case)
 
@@ -74,9 +94,12 @@ def install(app, factory, lock):
             return workflow.checkpoint(factory(), lock, actor, case_id, body.expected_revision, body.action)
         with lock, factory().begin() as session:
             workflow.require_workspace(session, actor)
+            case = workflow.get_case(session, actor, case_id)
+            if body.action in {"prepare_review", "recheck"}:
+                workflow.lock_review_inputs(session, actor, case)
             case = workflow.get_case(session, actor, case_id, lock=True)
             workflow.check_revision(case, body.expected_revision)
-            workflow.transition(session, actor, case, body.action, body.item_code)
+            workflow.transition(session, actor, case, body.action, body.item_code, body.specification)
             return workflow.public_case(session, actor, case)
 
     @router.get("/{case_id}/evidence/{evidence_id}", response_model=InvestigationEvidence)

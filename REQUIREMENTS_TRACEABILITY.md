@@ -2,6 +2,17 @@
 
 This matrix maps the supplied assessment requirements to implemented components and executed checks. It is a paraphrased engineering index, not a reproduction of private source documents or an evaluator score. See VALIDATION.md for environment-specific results.
 
+## Saved requirement workflow
+
+| Requirement | Verification |
+|---|---|
+| Buyer and admin can start a case for an existing valid pending requirement. | The focused API test exercises buyer access, requester denial, an invalid requirement ID, and repeat starts. |
+| Preserve grouped source lines and exact amounts. | Two fractional valve request lines total 120 units. The fixture exercises the INR 576,000 quote extension and keeps the original run ID. |
+| Require the pressure rating, honor policy exclusions and reject expired offers. | The fictional valve case exercises PN40 confirmation, supplier B's policy exclusion and supplier C's expiry before the order date. |
+| Keep stale evidence out of approval. | The test replaces a quotation after review preparation, verifies approval returns HTTP 409 and confirms zero commitment records. |
+
+[Backend verification](tests/test_investigations.py) · [Frontend workflow](frontend/e2e/portfolio.spec.ts)
+
 ## Corvo 2.0 branch requirements
 
 | Requirement | Implementation | Verification |

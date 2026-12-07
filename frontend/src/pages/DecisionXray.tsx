@@ -13,6 +13,7 @@ import {
 import { Button, ErrorBlock, LoadingBlock, RouteTag } from "@/components/ui";
 import { XRayScene, type XPlate, type ViewState } from "@/components/XRayScene";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
+import { InvestigateRequirement } from "@/components/InvestigateRequirement";
 import { formatMoney } from "@/lib/format";
 const TITLES = [
   "ITEM RESOLUTION",
@@ -144,6 +145,11 @@ export default function DecisionXray() {
               Reset view
             </Button>
           </div>
+          <InvestigateRequirement
+            key={selection.runId + r.id}
+            requirement={r}
+            runId={selection.runId}
+          />
           <div className="xray-layout">
             <section className="min-w-0">
               <div className="toolbar">

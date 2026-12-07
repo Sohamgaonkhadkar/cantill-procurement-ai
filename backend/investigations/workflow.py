@@ -13,7 +13,7 @@ from ..ai.safety import authorize_actor
 from ..domain import digest
 from ..security import require
 from ..service import audit, execute_run
-from . import evidence, fixtures as fx, planning
+from . import context, evidence, fixtures as fx, planning
 
 MAX_ATTEMPTS = 10
 STEP_TIMEOUT = 12
@@ -30,7 +30,7 @@ def require_workspace(session, actor):
 
 def get_case(session, actor, case_id, *, lock=False):
     query = select(db.Investigation).where(db.Investigation.id == case_id, db.Investigation.actor == str(actor))
-    case = session.scalar(query.with_for_update() if lock else query)
+    case = session.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
     if not case:
         raise HTTPException(404, "Investigation not found")
     return case
@@ -52,17 +52,70 @@ def create(session, actor, scenario, provider, acknowledged, *, question=None):
     return case
 
 
+def create_for_requirement(session, actor, run_id, requirement_id, proposed_order_date):
+    record = context.requirement(session, actor, run_id, requirement_id, lock=True)
+    source = context.from_record(record, proposed_order_date)
+    specification_options = context.specifications(session, source["item_code"])
+    source["specification_options_hash"] = digest(specification_options)
+    prior = session.scalar(select(db.Investigation).where(
+        db.Investigation.actor == str(actor),
+        db.Investigation.payload["source"]["run_id"].as_string() == run_id,
+        db.Investigation.payload["source"]["requirement_id"].as_string() == requirement_id,
+        db.Investigation.payload["source"]["proposed_order_date"].as_string() == source["proposed_order_date"],
+        db.Investigation.payload["source"]["lines_hash"].as_string() == source["lines_hash"],
+        db.Investigation.payload["source"]["specification_options_hash"].as_string() == source["specification_options_hash"],
+    ).order_by(db.Investigation.updated_at.desc()).limit(1))
+    if prior:
+        return prior
+    source["specifications"] = {}
+    clarification = next(iter(specification_options), None)
+    case = db.Investigation(id=uuid4().hex, actor=str(actor), revision=0, updated_at=db.now(), payload={
+        "fixture": fx.VERSION, "workspace": fx.WORKSPACE, "scenario": "requirement", "source": source,
+        "specification_options": specification_options,
+        "question": "Verify the saved requirement and compare eligible sourcing options.",
+        "request_revision": 1, "item": source["item_code"], "attempts": 0,
+        "status": "awaiting_clarification" if clarification else "ready_to_gather",
+        "outstanding": [f"Confirm {clarification} before comparing supplier offers."] if clarification else [],
+        "trace": [], "outputs": {}, "brief": None, "provider": "deterministic",
+        "acknowledged": False,
+    })
+    session.add(case)
+    audit(session, actor, "investigation.started", {"id": case.id, "run_id": run_id, "requirement_id": requirement_id})
+    return case
+
+
+def case_label(payload):
+    source = payload.get("source")
+    return f"{source['item_code']} · {source['requirement_id']}" if source else fx.SCENARIOS[payload["scenario"]].label
+
+
+def lock_review_inputs(session, actor, case):
+    evidence.bound_transaction(session)
+    db.transaction_lock(session, db.CATALOG_LOCK)
+    db.transaction_lock(session, db.POLICY_CALENDAR_LOCK)
+    if source := case.payload.get("source"):
+        context.requirement(session, actor, source["run_id"], source["requirement_id"], lock=True)
+
+
 def public_case(session, actor, case):
     payload = case.payload
     brief = payload["brief"]
     blocked = bool(brief and any(evidence.read_evidence(session, actor, source) is None
                                  for source in brief["evidence"].values()))
-    scenario = fx.SCENARIOS[payload["scenario"]]
+    source = payload.get("source")
+    if source:
+        target = context.requirement(session, actor, source["run_id"], source["requirement_id"]).payload
+        source = {**source, "approval_status": target["approval_status"]}
+    else:
+        scenario = fx.SCENARIOS[payload["scenario"]]
     return {
+        "clarification": clarification_for(payload),
         "id": case.id, "actor": case.actor, "updated_at": case.updated_at, "revision": case.revision,
-        "fixture": payload["fixture"], "scenario": scenario.id, "label": scenario.label, "question": payload["question"],
+        "fixture": payload["fixture"], "scenario": payload["scenario"], "label": case_label(payload), "question": payload["question"],
         "request_revision": payload["request_revision"], "item": payload["item"],
-        "request_date": scenario.as_of, "need_by_date": fx.NEED, "quantity": 500,
+        "request_date": source["request_date"] if source else scenario.as_of,
+        "need_by_date": source["need_by_date"] if source else fx.NEED,
+        "quantity": source["quantity"] if source else 500, "source": source,
         "status": "stale" if blocked else payload["status"], "attempts": payload["attempts"],
         "outstanding": [STALE_MESSAGE] if blocked else payload["outstanding"],
         "retry_available": payload["status"] == "failed" or (
@@ -87,10 +140,28 @@ def check_revision(case, expected):
         raise HTTPException(409, "Investigation revision changed. Reload the case.")
 
 
-def transition(session, actor, case, command, item=None):
+def clarification_for(payload):
+    if payload["status"] != "awaiting_clarification" or not payload.get("source"):
+        return None
+    specifications = payload["source"]["specifications"]
+    return next(({"field": field, "options": values}
+                 for field, values in payload["specification_options"].items()
+                 if field not in specifications), None)
+
+
+def transition(session, actor, case, command, item=None, specification=None):
     payload = deepcopy(case.payload)
     status = payload["status"]
-    if command == "clarify" and status == "awaiting_clarification" and item in fx.ITEMS:
+    field = clarification_for(payload)
+    if command == "clarify" and field and specification in field["options"]:
+        payload["source"]["specifications"][field["field"]] = specification
+        field = clarification_for(payload)
+        payload.update(
+            request_revision=payload["request_revision"] + 1,
+            status="awaiting_clarification" if field else "ready_to_gather",
+            outstanding=[f"Confirm {field['field']} before comparing supplier offers."] if field else [],
+        )
+    elif command == "clarify" and status == "awaiting_clarification" and not field and item in fx.ITEMS:
         payload.update(item=item, request_revision=payload["request_revision"] + 1, status="ready_to_gather", outstanding=[])
     elif command == "pause" and status in {"ready_to_gather", "ready_to_verify"}:
         payload.update(status="paused", checkpoint=status)
@@ -107,6 +178,8 @@ def transition(session, actor, case, command, item=None):
 
 
 def run_inputs(case_id, payload, actor):
+    if source := payload.get("source"):
+        return context.RequirementContext(source), {"item_code": source["item_code"]}
     scenario = fx.SCENARIOS[payload["scenario"]]
     return scenario, fx.row_for(case_id, scenario, payload["item"], actor)
 
@@ -171,7 +244,7 @@ def verify(factory, actor, payload, scenario, row, deadline):
         payload.update(status="stale", outstanding=[STALE_MESSAGE])
     else:
         brief = {"verified_at": db.now(), **evidence.build_brief(authoritative)}
-        if payload["lead_with"] == "valuation":
+        if payload["lead_with"] == "valuation" and not payload.get("source"):
             brief["findings"][:2] = reversed(brief["findings"][:2])
         payload.update(
             status="completed" if brief["action"] == "prepare_review" else "needs_evidence",
@@ -239,6 +312,23 @@ def review(session, actor, case, payload, *, prepare):
         return {**payload, "status": "stale", "outstanding": [STALE_MESSAGE], "review": None}
     if not prepare or payload.get("review"):
         return payload
+    if isinstance(scenario, context.RequirementContext):
+        source = scenario.source
+        record = context.requirement(session, actor, source["run_id"], source["requirement_id"], lock=True)
+        if record.payload["approval_status"] != "pending":
+            raise HTTPException(409, "This purchase requirement has already been actioned")
+        binding = session.get(db.RequirementInvestigationReview, record.id)
+        if binding and binding.investigation_id != case.id:
+            prior = session.get(db.Investigation, binding.investigation_id)
+            if prior.actor != case.actor and prior.payload["status"] == "completed":
+                raise HTTPException(409, "A buyer has already prepared an investigation review for this requirement")
+        if not binding:
+            binding = db.RequirementInvestigationReview(record_id=record.id)
+            session.add(binding)
+        binding.investigation_id = case.id
+        binding.fingerprint = payload["fingerprint"]
+        binding.request_revision = payload["request_revision"]
+        return {**payload, "review": {"run_id": source["run_id"], "requirement_id": source["requirement_id"]}}
     run = execute_run(session, [row], None, actor, data=data, policy_list=[policy])
     requirement_id = run["requirements"][0]["id"]
     binding = session.get(db.InvestigationReview, run["id"])
@@ -253,22 +343,24 @@ def review(session, actor, case, payload, *, prepare):
 
 
 def check_approval(session, actor, run_id, requirement_id, *, override=False, target=None):
-    # Ordinary Corvo approval and override are unchanged for other runs.
-    binding = session.get(db.InvestigationReview, run_id)
+    binding = session.get(db.RequirementInvestigationReview, run_id + ":" + requirement_id)
+    if not binding:
+        binding = session.get(db.InvestigationReview, run_id)
     if not binding:
         if target and any(line["pr_no"].startswith("PORT-PR-") and
                           session.get(db.Investigation, line["pr_no"].removeprefix("PORT-PR-"))
                           for line in target["lines"]):
             raise HTTPException(409, "Open the investigation and prepare its guarded review")
         return
-    if not fx.enabled(session) or override or binding.requirement_id != requirement_id:
+    if (not fx.enabled(session) or override
+            or isinstance(binding, db.InvestigationReview) and binding.requirement_id != requirement_id):
         raise HTTPException(409, "Return to the investigation and use its verified buyer review")
     case = session.scalar(select(db.Investigation).where(
         db.Investigation.id == binding.investigation_id).with_for_update())
     evidence.bound_transaction(session)
     payload = case.payload
     if (payload["status"] != "completed" or payload["request_revision"] != binding.request_revision
-            or (payload.get("review") or {}).get("run_id") != run_id):
+            or payload.get("review") != {"run_id": run_id, "requirement_id": requirement_id}):
         raise HTTPException(409, STALE_MESSAGE)
     scenario, row = run_inputs(case.id, payload, case.actor)
     try:
