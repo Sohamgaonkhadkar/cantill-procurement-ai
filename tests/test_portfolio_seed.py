@@ -17,6 +17,12 @@ def test_expanded_seed_uploads_and_policy_impact(port, tmp_path, monkeypatch):
     first = seed_database("small", 202812, generated)
     repeated = seed_database("small", 202812, generated)
     assert first["tables"] == repeated["tables"]
+    assert first["catalog_guides"] == repeated["catalog_guides"] == 20
+    with factory() as session:
+        shelf = session.scalars(select(db.KnowledgeDocument).where(
+            db.KnowledgeDocument.source_key.startswith("banyan:guide:"))).all()
+        assert all(doc.status == "approved" and doc.payload["fictional"] and
+                   not doc.payload["external_approved"] for doc in shelf)
     assert first["seed_state"]["seeded_cases"] == 8
     assert first["policy_inventory"]["BFS-07"] == "approved"
     assert first["policy_inventory"]["BFS-08"] == "draft"

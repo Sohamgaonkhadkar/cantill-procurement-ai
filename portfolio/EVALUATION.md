@@ -62,3 +62,5 @@ The SDK-stub evaluation in the investigation tests compares two evidence follow-
 ## Isolation from operational demonstration fixtures
 
 The Banyan Forge expansion uses its own marker and local database. The saved-case and held-out evaluation fixtures use independent databases. [Evaluation boundary](../docs/BANYAN_FORGE_PORTFOLIO.md#boundaries-and-remaining-validation)
+
+The December 8 rerun reproduced **30/30** deterministic outcomes, a **125.5 ms** median, zero model tokens, and zero purchasing commitments. Its six categories and five commercial scenarios remain a regression suite. External provider quality and cost require a configured credential, and the local rerun had none.

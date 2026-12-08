@@ -48,4 +48,6 @@ On 7 December 2026, Vercel promoted commit `1be4d62180d96a77bb23fc3e2a41db78960a
 
 The prior assessment deployment `dpl_BmTTVozVzX1v4Ls8QGEWpdL572a6` is retained as the rollback target. [Production site](https://corvo-procurement.vercel.app/)
 
+The GitHub portfolio branch can advance independently of production. The Vercel project was verified as disconnected from GitHub during the completion review. The expanded seed rejects hosted execution. A future deployment requires separate authorization and an isolated, reviewed hosting strategy for the desired data.
+
 The requester autofill update is live from deployment `dpl_mmCe1UqYgC9Szs5nkki9nS4PHuNW`. The expanded Banyan Forge data and Policy Reactor changes are local work.

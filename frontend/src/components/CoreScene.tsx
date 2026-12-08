@@ -578,6 +578,7 @@ export function CoreScene(props: CoreProps) {
   return (
     <div ref={wrap} className="absolute inset-0">
       <Canvas
+        frameloop={reduce ? "demand" : "always"}
         dpr={tier === "high" ? [1, 1.75] : [1, 1.25]}
         camera={{ position: [0, 0.2, 11.4], fov: 34 }}
         gl={{

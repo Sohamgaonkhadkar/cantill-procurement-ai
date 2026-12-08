@@ -60,8 +60,8 @@ The generated contract register includes 38 expired, 38 expiring within 30 days,
 | requirement_pr_membership | 4,922 |
 | policy_versions | 13 |
 | policy_approvals | 7 |
-| knowledge_documents | 2,296 |
-| knowledge_chunks | 2,380 |
+| knowledge_documents | 2,416 |
+| knowledge_chunks | 2,980 |
 | investigations | 45 |
 | purchase_orders | 24 |
 | sourcing_requests | 20 |
@@ -71,7 +71,7 @@ The generated contract register includes 38 expired, 38 expiring within 30 days,
 
 ![Policy Reactor impact from the Standard dataset](assets/banyan-policy-impact.png)
 
-The table is from a fresh SQLite run after stabilizing the approval selection order. It includes 45 approval actions, of which 44 created commitments and one required another approver. Rerunning the same seed preserved counts. The separate PostgreSQL rehearsal, seeded before that ordering fix, held 45 commitments and 19 contract ledger entries. The PostgreSQL seed took 93 seconds. The SQLite repeat took 11 seconds under concurrent test load. Search indexes cover 2,296 sources, mostly generated quotation and master-data records.
+The table is from a fresh SQLite run after stabilizing the approval selection order and adding the specification sheets. It includes 45 approval actions, of which 44 created commitments and one required another approver. Rerunning the same seed preserved counts. The separate PostgreSQL rehearsal, seeded before that ordering fix, held 45 commitments and 19 contract ledger entries. The initial PostgreSQL seed took 93 seconds. The SQLite repeat took 11 seconds under concurrent test load before the specification sheets were added. The search index includes **120 approved fictional specification sheets**, with six sheets per category and five catalog items per sheet, as well as indexed quotes and master records. The sheets link their clauses to actual fictional item codes, order units and planning rates. They are available inside the workspace and are ineligible for external model use.
 
 A pinned BFS-01 comparison affected **134 lines**, with 116 supplier selection or ranking changes and nine approval-count changes. The route transitions include 12 RFQ-to-RFP and three SPOT_PO-to-RFQ changes. Its result had zero processing issues. Pinned versions BFS-01 through BFS-06 affected 134, 140, 162, 224, 272 and 254 lines respectively. The later versions intentionally leave some earlier inputs without an effective version when pinned. The six comparisons preserved commitment and contract ledger counts.
 

@@ -40,6 +40,31 @@ def save_quotation(session, terms):
                   "expires_at": terms["validity"], "fictional": True})
 
 
+def save_catalog_guides(session, data, variants):
+    by_category = defaultdict(list)
+    for item in data.items.values():
+        by_category[item["category"]].append(item)
+    for category, items in sorted(by_category.items()):
+        for first in range(0, variants, 5):
+            section = items[first:first + 5]
+            key = section[0]["item_code"]
+            excerpts = [{
+                "section": "Catalog specification and planning rate",
+                "clause": item["item_code"],
+                "content": (
+                    f"Fictional Banyan Forge specification. {item['description']} ({item['item_code']}) "
+                    f"is classified under {category}. Order unit {item['uom']}. "
+                    f"The catalog planning rate is INR {item['standard_price']} per {item['uom']}. "
+                    "Confirm the exact specification and unit before approving the requirement. "
+                    "Verify an approved quotation separately before using commercial terms."
+                ),
+            } for item in section]
+            store_document(session, f"banyan:guide:{key}", f"Fictional {category} specification sheet {first // 5 + 1}",
+                           excerpts, metadata={"source_type": "catalog_guide", "category": category,
+                                               "item_codes": [item["item_code"] for item in section],
+                                               "effective_date": str(REFERENCE), "fictional": True})
+
+
 def policy_definitions(base, excluded):
     fields = ("version", "effective_date", "parameters", "rules")
     for i in range(8):
@@ -196,7 +221,11 @@ def seed_database(profile_name, seed, generated):
             for quote in quotes:
                 save_quotation(session,quote)
             sync_core_sources(session)
-            session.add(db.Dataset(id=MARKER,payload={"hash":report["snapshot_hash"],"profile":profile_name,"seed":seed}))
+            state = db.Dataset(id=MARKER, payload={"hash":report["snapshot_hash"],"profile":profile_name,"seed":seed})
+            session.add(state)
+        if not state.payload.get("catalog_guides_indexed"):
+            save_catalog_guides(session, data, PROFILES[profile_name].variants)
+            state.payload = {**state.payload, "catalog_guides_indexed": True}
     install_policies(api, next(iter(data.suppliers)))
     run_ids=authoritative_runs(api,rows,PROFILES[profile_name])
     seed_approvals(api,run_ids,PROFILES[profile_name].approvals)
@@ -206,6 +235,8 @@ def seed_database(profile_name, seed, generated):
                 db.KnowledgeDocument,db.KnowledgeChunk,db.Investigation,db.PurchaseOrder,db.SourcingRequest,
                 db.Commitment,db.ContractLedger,db.Audit)
         report["tables"]={table.__tablename__:session.scalar(select(func.count()).select_from(table)) for table in tables}
+        report["catalog_guides"] = session.scalar(select(func.count()).select_from(db.KnowledgeDocument).where(
+            db.KnowledgeDocument.source_key.startswith("banyan:guide:")))
         report["policy_inventory"]={row.id:row.status for row in session.scalars(select(db.Policy))}
         report["seed_state"]=session.get(db.Dataset,MARKER).payload
         for contract in current_data(session).contracts:
