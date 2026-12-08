@@ -8,7 +8,8 @@ import {
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { Upload } from "lucide-react";
-import { useOverview, usePolicies, useRequests } from "@/api/hooks";
+import { useEffectivePolicy, useOverview, useRequests } from "@/api/hooks";
+import { traceUrl } from "@/components/Workflow";
 import { CoreScene, STAGES } from "@/components/CoreScene";
 import {
   Button,
@@ -27,7 +28,7 @@ import { HERO_POSTER, HERO_VIDEO } from "./assets";
 
 const STAGE_TARGET = [
   "/request-studio",
-  "/batch-lab",
+  "/request-studio?view=upload",
   "/decision-xray",
   "/policy-reactor",
   "/inbox",
@@ -54,7 +55,7 @@ export function IndustrialHero({
   const heroRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const overview = useOverview();
-  const policies = usePolicies();
+  const activePolicy = useEffectivePolicy();
   const requests = useRequests();
 
   const { scrollYProgress } = useScroll({
@@ -85,15 +86,10 @@ export function IndustrialHero({
 
   const firstQueued = requests.data?.items.find(
     (r) => r.approval_status === "pending",
-  )?.id;
-  const activePolicy = policies.data?.items
-    .filter(
-      (p) =>
-        p.status === "active" &&
-        p.effective_date <=
-          new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
-    )
-    .sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0];
+  );
+  const queuedTrace = firstQueued?.run_id
+    ? traceUrl(firstQueued, firstQueued.run_id)
+    : "/decision-xray";
   const m = overview.data;
   const stageDetail = hover !== null ? STAGES[hover] : null;
 
@@ -189,19 +185,9 @@ export function IndustrialHero({
             activeStage={hover}
             onHoverStage={setHover}
             onSelectStage={(i) =>
-              navigate(
-                i === 2 && firstQueued
-                  ? `/decision-xray/${firstQueued}?run_id=${String(requests.data?.items[0]?.run_id ?? overview.data?.latest_run?.id ?? "")}`
-                  : STAGE_TARGET[i],
-              )
+              navigate(i === 2 ? queuedTrace : STAGE_TARGET[i])
             }
-            onCoreClick={() =>
-              navigate(
-                firstQueued
-                  ? `/decision-xray/${firstQueued}?run_id=${String(requests.data?.items[0]?.run_id ?? overview.data?.latest_run?.id ?? "")}`
-                  : "/decision-xray",
-              )
-            }
+            onCoreClick={() => navigate(queuedTrace)}
           />
         </div>
         {/* Stage rail — DOM overlay, focusable and screen-reader reachable.
@@ -215,13 +201,7 @@ export function IndustrialHero({
               onMouseLeave={() => setHover(null)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
-              onClick={() =>
-                navigate(
-                  i === 2 && firstQueued
-                    ? `/decision-xray/${firstQueued}?run_id=${String(requests.data?.items[0]?.run_id ?? overview.data?.latest_run?.id ?? "")}`
-                    : STAGE_TARGET[i],
-                )
-              }
+              onClick={() => navigate(i === 2 ? queuedTrace : STAGE_TARGET[i])}
               aria-current={hover === i}
               className={cn(
                 "num whitespace-nowrap px-2.5 py-2 text-left text-[10px] tracking-[0.14em] transition-colors",
@@ -335,7 +315,7 @@ export function IndustrialHero({
                 <Button
                   variant="ghost"
                   size="lg"
-                  onClick={() => navigate("/batch-lab")}
+                  onClick={() => navigate("/request-studio?view=upload")}
                 >
                   <Upload className="h-4 w-4" aria-hidden />
                   Process batch

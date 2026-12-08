@@ -94,10 +94,10 @@ export default function BatchLab() {
       void qc.invalidateQueries();
     },
   });
-  const replay = useMutation({ mutationFn: () => api.replay(run!.id) });
+  const replay = useMutation({ mutationFn: api.replay });
   const download = useMutation({
-    mutationFn: () => api.exportRun(run!.id),
-    onSuccess: (blob) => downloadBlob(blob, `${run!.id}.csv`),
+    mutationFn: api.exportRun,
+    onSuccess: (blob, runId) => downloadBlob(blob, `${runId}.csv`),
   });
   const comparison = useMutation({
     mutationFn: async () => {
@@ -511,10 +511,16 @@ export default function BatchLab() {
         <>
           <div className="toolbar">
             <span className="num break-all">{run.id}</span>
-            <Button busy={download.isPending} onClick={() => download.mutate()}>
+            <Button
+              busy={download.isPending}
+              onClick={() => download.mutate(run.id)}
+            >
               Export exact CSV
             </Button>
-            <Button busy={replay.isPending} onClick={() => replay.mutate()}>
+            <Button
+              busy={replay.isPending}
+              onClick={() => replay.mutate(run.id)}
+            >
               Replay snapshot
             </Button>
           </div>

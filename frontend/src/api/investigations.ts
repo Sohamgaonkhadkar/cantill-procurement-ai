@@ -25,7 +25,8 @@ const post = (body: unknown) => ({
 });
 
 export const investigations = {
-  list: () => call(root, InvestigationIndexSchema),
+  list: (offset = 0) =>
+    call(`${root}?offset=${offset}`, InvestigationIndexSchema),
   start: (question: string) =>
     call(root, InvestigationResponseSchema, post({ question })),
   fromRequirement: (body: StartRequirement) =>

@@ -170,6 +170,9 @@ class SimulationImpact(Schema):
     affected_categories: dict[str, int]
     valuation_before: dict[str, str]
     valuation_after: dict[str, str]
+    approval_lines: int
+    grouping_lines: int
+    supplier_lines: int
 
 class SimulationResponse(Schema):
     simulation:Literal[True]

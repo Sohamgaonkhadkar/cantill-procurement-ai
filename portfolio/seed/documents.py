@@ -4,6 +4,7 @@ from datetime import datetime
 from hashlib import sha256
 from io import BytesIO
 import json
+from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from xml.sax.saxutils import escape
 
@@ -98,6 +99,11 @@ def xlsx(rows):
 
 
 def request_examples(data, rows):
+    anchor = {**rows[0], "urgency": "Normal", "need_by_date": "2028-04-27"}
+    grouping = [
+        {**anchor, "pr_no": f"DEMO-PR-BFS-KIT-GROUP-{index}", "created_at": f"2028-04-{day}T09:00:00"}
+        for index, day in enumerate(("01", "13"), 1)
+    ]
     groups=[
         ("single",rows[:1]),("multi-item",rows[1:5]),("multi-plant",rows[:120]),
         ("workbook",rows[8:18]),("word-order",rows[18:21]),("pdf-order",rows[21:24]),
@@ -105,6 +111,7 @@ def request_examples(data, rows):
         ("capital",[next(r for r in rows if data.items[r["item_code"]]["item_type"]=="Capex")]),
         ("fractional",[{**rows[0],"quantity":"2.50"}]),("alternate-headers",rows[31:36]),
         ("policy-impact",rows[36:80]),("maintenance",rows[80:89]),
+        ("grouping-window", grouping),
     ]
     extensions={"workbook":"xlsx","word-order":"docx","pdf-order":"pdf","json-order":"json","text-order":"txt"}
     for index,(name,source) in enumerate(groups,1):
@@ -132,6 +139,12 @@ def request_examples(data, rows):
         from collections import Counter
         check={"validated_lines":len(entries),"routes_under_policy_5_0":dict(Counter(row["route"] for row in processed["rows"])),
                "first_pr_number":entries[0]["pr_no"],"mode":mode}
+        if name == "grouping-window":
+            draft = initial_policy()
+            draft["parameters"]["group_days"] = 11
+            split = process(entries, data, [draft])
+            assert len(processed["requirements"]) == 1 and len(split["requirements"]) == 2
+            check.update(baseline_requirements=1, simulated_requirements=2)
         yield Document(path,raw,"Request Studio · Files and multiple items",check)
 
 
@@ -228,25 +241,38 @@ def contracts(data):
 
 
 def policy_examples(data):
-    definitions=("Change the grouping window to 10 days.","Set RFQ suggestions to 4 suppliers.",
-                 "Change the history lookback to 365 days.","Set preferred supplier count to 4.",
-                 "Set the direct purchase threshold to INR 185000.","Set the emergency limit to INR 430000.",
-                 "Set the RFP threshold to INR 850000.","Require a handwritten executive guarantee on every invoice.")
-    for i,text in enumerate(definitions):
-        ext=("txt","docx","pdf")[i%3]
-        raw=docx([text]) if ext=="docx" else pdf("Policy amendment",[[text]]) if ext=="pdf" else (NOTICE+"\n"+text+"\n").encode()
+    plant = next(iter(data.plants))
+    supplier = next(iter(data.suppliers))
+    definitions = (
+        ("01-proposal.txt", ("Change the grouping window to ten calendar days.",), "supported"),
+        ("02-proposal.docx", ("Set the preferred supplier count for RFQ to four.",), "supported"),
+        ("03-proposal.pdf", ("Set the history window to 365 days.",), "supported"),
+        ("04-proposal.txt", ("Set delivery ranking weight to 20.", f"Exclude supplier {supplier}."), "supported"),
+        ("05-proposal.docx", ("Set spot limit to INR 185000.",), "supported"),
+        ("06-proposal.pdf", ("Set emergency limit to INR 430000.",), "supported"),
+        ("07-proposal.txt", ("Set RFP threshold to INR 850000.",), "supported"),
+        ("08-proposal.docx", ("Require a handwritten executive guarantee on every invoice.",), "unsupported"),
+        ("10-scoped-approval.pdf", (f"If plant is {plant} and category is Bearings and value exceeds INR 75000 require RFQ.",
+                                    "For capital equipment, require an additional sourcing approval."), "supported"),
+        ("11-conflicting-thresholds.txt", ("Set spot limit to INR 75000.", "Set spot limit to INR 80000."), "conflict"),
+    )
+    for name, statements, expected in definitions:
+        ext = name.rsplit(".", 1)[1]
+        raw=docx(statements) if ext=="docx" else pdf("Policy amendment",[statements]) if ext=="pdf" else ("\n".join((NOTICE, *statements))+"\n").encode()
         content=intake.docx_text(raw) if ext=="docx" else pdf_text(raw) if ext=="pdf" else raw.decode()
-        if text not in content:
-            raise ValueError("Amendment source text did not round trip")
+        if any(statement not in content for statement in statements):
+            raise ValueError(f"Amendment source text did not round trip: {name}")
         from backend.language import interpret
-        version=f"KIT-BFS-{i+1:02}"
-        interpreted=interpret(initial_policy(),content,version,str(REFERENCE),data)
-        yield Document(f"policy_amendments/{i+1:02}-proposal.{ext}",raw,"Policy Reactor · Upload amendment",
+        version=f"KIT-BFS-{name[:2]}"
+        interpreted=interpret(initial_policy(),content,version,str(REFERENCE),data,fictional_document=True)
+        if interpreted["complete"] != (expected == "supported") or bool(interpreted["conflicts"]) != (expected == "conflict"):
+            raise ValueError(f"Unexpected amendment interpretation for {name}: {interpreted['unresolved_clauses']}")
+        yield Document(f"policy_amendments/{name}",raw,"Policy Reactor · Upload amendment",
                        {"source_text_readable":True,"manual_review":True,"base_policy":"5.0",
                         "version":version,"effective_date":str(REFERENCE),
                         "detected_changes":interpreted["detected_changes"],
                         "unresolved_clauses":len(interpreted["unresolved_clauses"]),
-                        "unsupported_example":i==7})
+                        "expected_resolution":expected})
     definition=initial_policy()
     definition.update(version="KIT-BFS-STRUCTURED",effective_date=str(REFERENCE),fictional_notice=NOTICE)
     definition["parameters"]["group_days"]=11
@@ -298,8 +324,13 @@ def build_kit(path, generated, profile, seed):
         for name, instructions in scenarios.items():
             zip_write(archive,"investigation_scenarios/"+name,(NOTICE+"\n"+instructions+"\n").encode())
         zip_write(archive,"README.md",guide.encode())
+        handbook = Path(__file__).resolve().parents[1] / "demo_documents" / "DEMO_GUIDE.md"
+        branch = "https://github.com/Sohamgaonkhadkar/cantill-procurement-ai/blob/portfolio/corvo-2/"
+        standalone = handbook.read_text(encoding="utf-8").replace("](../README.md)", f"]({branch}portfolio/README.md)").replace(
+            "](../../docs/BANYAN_FORGE_PORTFOLIO.md", f"]({branch}docs/BANYAN_FORGE_PORTFOLIO.md")
+        zip_write(archive,"DEMO_GUIDE.md",standalone.encode())
         zip_write(archive,"MANIFEST.json",(json.dumps(manifest,indent=2)+"\n").encode())
     with ZipFile(path) as archive:
         if archive.testzip():
             raise ValueError("ZIP integrity check failed")
-    return {"zip":str(path),"upload_files":len(files),"total_files":len(files)+len(scenarios)+2,"sha256":sha256(path.read_bytes()).hexdigest()}
+    return {"zip":str(path),"upload_files":len(files),"total_files":len(files)+len(scenarios)+3,"sha256":sha256(path.read_bytes()).hexdigest()}

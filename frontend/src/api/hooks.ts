@@ -6,6 +6,17 @@ export const useMasters = () =>
   useQuery({ queryKey: ["masters"], queryFn: api.masters });
 export const usePolicies = () =>
   useQuery({ queryKey: ["policies"], queryFn: api.policies });
+export function useEffectivePolicy() {
+  const policies = usePolicies();
+  const today = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
+  return policies.data?.items
+    .filter(
+      (policy) => policy.status === "active" && policy.effective_date <= today,
+    )
+    .sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0];
+}
 export const useRuns = (offset = 0) =>
   useQuery({ queryKey: ["runs", offset], queryFn: () => api.runs(offset) });
 export const useRequests = (

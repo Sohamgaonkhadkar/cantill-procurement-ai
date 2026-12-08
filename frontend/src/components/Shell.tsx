@@ -29,7 +29,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { usePolicies } from "@/api/hooks";
+import { useEffectivePolicy } from "@/api/hooks";
 import { useAuth } from "@/auth";
 import { ErrorBlock } from "./ui";
 import { APP_NAME, IS_MOCK, PORTFOLIO_INVESTIGATIONS } from "@/lib/config";
@@ -258,10 +258,7 @@ function Header({
 }) {
   const location = useLocation();
   const { identity, logout } = useAuth();
-  const policies = usePolicies();
-  const activePolicy = policies.data?.items
-    .filter((p) => p.status === "active")
-    .sort((a, b) => b.effective_date.localeCompare(a.effective_date))[0];
+  const activePolicy = useEffectivePolicy();
   const [logoutError, setLogoutError] = useState<unknown>(null);
   const [profile, setProfile] = useState(false);
   const current =

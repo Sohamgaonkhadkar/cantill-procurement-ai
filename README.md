@@ -224,3 +224,5 @@ The portfolio branch includes a TLS-backed Vercel build profile with a dedicated
 ## Fictional dataset and interview kit
 
 The Banyan Forge dataset, measured Policy Reactor demonstration, and downloadable ZIP are documented together. [Dataset and kit](docs/BANYAN_FORGE_PORTFOLIO.md)
+
+Use the [interview guide](INTERVIEW_GUIDE.md) for the five-minute and longer walkthroughs, including exact upload files and expected results.

@@ -13,6 +13,7 @@ import { usePolicies } from "@/api/hooks";
 import { useAuth } from "@/auth";
 import { Page, Json, RunPicker, useRunSelection } from "@/components/Workflow";
 import { Button, ErrorBlock, LoadingBlock } from "@/components/ui";
+import { formatNumber } from "@/lib/format";
 function definition(p: PolicyResponse): PolicyDefinition {
   return {
     version: p.version,
@@ -768,6 +769,12 @@ function SimulationSummary({
 }) {
   const impact = response.impact;
   if (!impact) return null;
+  const valuedRoutes = [
+    ...new Set([
+      ...Object.keys(impact.valuation_before),
+      ...Object.keys(impact.valuation_after),
+    ]),
+  ].sort();
   return (
     <div className="my-4 space-y-4">
       <h3 className="font-display text-xl">Policy impact</h3>
@@ -775,6 +782,20 @@ function SimulationSummary({
         {response.comparison.affected_lines} of {impact.total_lines} lines
         changed.
       </p>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <dt>Supplier selection or ranking</dt>
+          <dd>{impact.supplier_lines} lines</dd>
+        </div>
+        <div>
+          <dt>Group assignment</dt>
+          <dd>{impact.grouping_lines} lines</dd>
+        </div>
+        <div>
+          <dt>Required approvals</dt>
+          <dd>{impact.approval_lines} lines</dd>
+        </div>
+      </dl>
       {impact.route_transitions.length ? (
         <ul className="space-y-1" aria-label="Route transitions">
           {impact.route_transitions.map((change) => (
@@ -801,6 +822,31 @@ function SimulationSummary({
             .map(([plant, count]) => `${plant} (${count})`)
             .join(", ")}
         </p>
+      ) : null}
+      {valuedRoutes.length ? (
+        <table className="w-full text-left text-sm">
+          <caption className="text-left">
+            Requirement value by route (INR)
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Route</th>
+              <th scope="col">Before</th>
+              <th scope="col">After</th>
+            </tr>
+          </thead>
+          <tbody>
+            {valuedRoutes.map((route) => (
+              <tr key={route}>
+                <th scope="row">{route}</th>
+                <td>
+                  {formatNumber(impact.valuation_before[route] ?? "0.00")}
+                </td>
+                <td>{formatNumber(impact.valuation_after[route] ?? "0.00")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       ) : null}
     </div>
   );

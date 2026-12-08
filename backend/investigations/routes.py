@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -47,16 +47,19 @@ def install(app, factory, lock):
     quotations.install(router, factory, lock)
 
     @router.get("", response_model=InvestigationIndex)
-    def list_cases(actor=Depends(user)):
+    def list_cases(actor=Depends(user), offset: int = Query(default=0, ge=0),
+                   limit: int = Query(default=40, ge=1, le=100)):
         with factory()() as session:
             workflow.require_workspace(session, actor)
-            rows = session.scalars(select(db.Investigation).where(db.Investigation.actor == str(actor))
-                                   .order_by(db.Investigation.updated_at.desc()).limit(40))
+            rows = list(session.scalars(select(db.Investigation).where(db.Investigation.actor == str(actor))
+                                       .order_by(db.Investigation.updated_at.desc(), db.Investigation.id)
+                                       .offset(offset).limit(limit + 1)))
             return {
                 "question": fx.QUESTION,
                 "items": fx.ITEMS,
                 "cases": [{"id": row.id, "label": workflow.case_label(row.payload),
-                           "status": row.payload["status"], "updated_at": row.updated_at} for row in rows],
+                           "status": row.payload["status"], "updated_at": row.updated_at} for row in rows[:limit]],
+                "next_offset": offset + limit if len(rows) > limit else None,
             }
 
     @router.post("", status_code=201, response_model=InvestigationResponse)

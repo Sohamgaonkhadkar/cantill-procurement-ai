@@ -140,7 +140,8 @@ def seed_approvals(api, run_ids, target):
             return
         successes=0
         for run_id in run_ids:
-            for candidate in session.scalars(select(db.RequirementRecord).where(db.RequirementRecord.run_id==run_id)):
+            candidates = select(db.RequirementRecord).where(db.RequirementRecord.run_id == run_id).order_by(db.RequirementRecord.id)
+            for candidate in session.scalars(candidates):
                 if successes>=target:
                     break
                 try:

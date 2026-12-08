@@ -23,6 +23,12 @@ def test_expanded_seed_uploads_and_policy_impact(port, tmp_path, monkeypatch):
     assert first["policy_impact"]["affected_lines"] > 0
     buyer = headers(client, "buyer")
     admin = headers(client, "admin")
+    first_page = client.get("/api/investigations?limit=5", headers=buyer).json()
+    second_page = client.get("/api/investigations?limit=5&offset=5", headers=buyer).json()
+    assert first_page["next_offset"] == 5 and second_page["next_offset"] is None
+    assert len(first_page["cases"]) == 5 and len(second_page["cases"]) == 3
+    assert {case["id"] for case in first_page["cases"]}.isdisjoint(case["id"] for case in second_page["cases"])
+    assert client.get("/api/investigations?limit=5", headers=admin).json()["cases"] == []
     run_id = first["seed_state"]["run_ids"][0]
     simulation = client.post("/api/policies/BFS-01/simulate", headers=buyer,
                              json={"run_id": run_id, "policy_mode": "pinned"})
@@ -37,6 +43,7 @@ def test_expanded_seed_uploads_and_policy_impact(port, tmp_path, monkeypatch):
     info = build_kit(package, generated, "small", 202812)
     assert info["upload_files"] >= 40
     with ZipFile(package) as kit:
+        assert "Five-minute walkthrough" in kit.read("DEMO_GUIDE.md").decode()
         uploaded = client.post("/api/intake/extract", headers=buyer,
                                files={"file": ("request.pdf", kit.read("purchase_requests/06-pdf-order.pdf"))})
         assert uploaded.status_code == 200, uploaded.text
@@ -55,5 +62,15 @@ def test_expanded_seed_uploads_and_policy_impact(port, tmp_path, monkeypatch):
                              files={"file": ("amendment.json", kit.read("policy_amendments/09-structured-grouping.json"))})
         assert policy.status_code == 200, policy.text
         assert policy.json()["status"] == "draft" and policy.json()["parameters"]["group_days"] == 11
+        for name in ("01-proposal.txt", "02-proposal.docx", "10-scoped-approval.pdf", "11-conflicting-thresholds.txt"):
+            policy = client.post("/api/policies/upload-amendment", headers=admin,
+                                 data={**data, "version": f"KIT-{name[:2]}"},
+                                 files={"file": (name, kit.read(f"policy_amendments/{name}"))})
+            assert policy.status_code == 200, policy.text
+            result = policy.json()
+            assert result["governance"]["source_filename"] == name
+            assert "FICTIONAL DEMONSTRATION ONLY" in result["governance"]["source_text"]
+            assert result["interpretation"]["complete"] == (name[:2] != "11")
+            assert bool(result["interpretation"]["conflicts"]) == (name[:2] == "11")
         manifest = json.loads(kit.read("MANIFEST.json"))
         assert len(manifest["upload_files"]) == info["upload_files"]

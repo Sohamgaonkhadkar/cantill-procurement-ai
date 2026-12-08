@@ -42,11 +42,13 @@ export default function Investigations() {
   const id = params.get("case") ?? "";
   const { identity } = useAuth();
   const [question, setQuestion] = useState<string | null>(null);
+  const [offset, setOffset] = useState(0);
   const queryClient = useQueryClient();
   const index = useQuery({
-    queryKey: listKey,
-    queryFn: investigations.list,
+    queryKey: [...listKey, offset],
+    queryFn: () => investigations.list(offset),
     retry: false,
+    placeholderData: (previous) => previous,
   });
   const selected = useQuery({
     queryKey: caseKey(id),
@@ -62,6 +64,7 @@ export default function Investigations() {
     onSuccess: (data) => {
       queryClient.setQueryData(caseKey(data.id), data);
       void queryClient.invalidateQueries({ queryKey: listKey });
+      setOffset(0);
       setParams({ case: data.id });
     },
   });
@@ -114,6 +117,27 @@ export default function Investigations() {
                 Saved cases will appear here.
               </p>
             )}
+            {offset > 0 || index.data.next_offset != null ? (
+              <div
+                className="flex flex-wrap gap-2"
+                aria-label="Saved cases pagination"
+              >
+                <Button
+                  disabled={offset === 0 || index.isPlaceholderData}
+                  onClick={() => setOffset(Math.max(0, offset - 40))}
+                >
+                  Previous cases
+                </Button>
+                <Button
+                  disabled={
+                    index.data.next_offset == null || index.isPlaceholderData
+                  }
+                  onClick={() => setOffset(index.data?.next_offset ?? offset)}
+                >
+                  Next cases
+                </Button>
+              </div>
+            ) : null}
           </aside>
           {id ? (
             selected.data ? (

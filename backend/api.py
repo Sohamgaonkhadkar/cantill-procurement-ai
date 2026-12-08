@@ -504,7 +504,10 @@ async def upload_amendment(file:UploadFile=File(...),version:str=Form(...),effec
                 raise ValueError('Policy JSON must be an object containing parameters and rules')
             p['version']=version; p['effective_date']=effective_date
             interpreted={'policy':p,'detected_changes':['Structured policy document loaded'],'unresolved_clauses':[],'complete':True}
-        else: interpreted=interpret(base,text_source,version,effective_date,current_data(s)); p=interpreted['policy']
+        else:
+            interpreted=interpret(base,text_source,version,effective_date,current_data(s),
+                                  fictional_document=portfolio_enabled(s))
+            p=interpreted['policy']
         result=new_policy(s,PolicyBody(policy=p,source_text=text_source,base_version=base_version),actor,interpreted)
         record=s.get(Policy,version)
         record.payload={**record.payload,'governance':{**record.payload['governance'],'source_bytes_hash':hashlib.sha256(raw).hexdigest(),'source_bytes_hash_type':'sha256-upload-bytes','source_filename':Path(file.filename or 'Amendment').name[:180],

@@ -7039,6 +7039,36 @@
         ],
         "summary": "List Cases",
         "operationId": "list_cases_api_investigations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -7100,12 +7130,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -7113,15 +7138,20 @@
         ],
         "summary": "Start",
         "operationId": "start_api_investigations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Start"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -7214,12 +7244,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/investigations/from-requirement": {
@@ -9494,6 +9519,17 @@
             },
             "type": "array",
             "title": "Cases"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
           }
         },
         "type": "object",
@@ -11732,6 +11768,18 @@
             },
             "type": "object",
             "title": "Valuation After"
+          },
+          "approval_lines": {
+            "type": "integer",
+            "title": "Approval Lines"
+          },
+          "grouping_lines": {
+            "type": "integer",
+            "title": "Grouping Lines"
+          },
+          "supplier_lines": {
+            "type": "integer",
+            "title": "Supplier Lines"
           }
         },
         "additionalProperties": true,
@@ -11742,7 +11790,10 @@
           "affected_plants",
           "affected_categories",
           "valuation_before",
-          "valuation_after"
+          "valuation_after",
+          "approval_lines",
+          "grouping_lines",
+          "supplier_lines"
         ],
         "title": "SimulationImpact"
       },

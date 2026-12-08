@@ -104,12 +104,24 @@ def execute_run(session,rows,explicit,actor,data=None,policy_list=None,policy_mo
     return payload
 
 def comparison(before,after):
+    def approval_counts(run):
+        return {
+            (line["pr_no"], line["pr_line"]): requirement.get("required_approvals", 1)
+            for requirement in run.get("requirements", [])
+            for line in requirement["lines"]
+        }
+
     old={(r['pr_no'],r['pr_line']):r for r in before['rows']}
+    previous_approvals, next_approvals = approval_counts(before), approval_counts(after)
     fields=['route','supplier_id','group_value_inr','group_id','po_id','reason','suggested_supplier_ids']
     changes=[]
     for r in after['rows']:
-        a=old.get((r['pr_no'],r['pr_line']),{})
+        key = r['pr_no'], r['pr_line']
+        a=old.get(key,{})
         diff={k:{'before':a.get(k),'after':r[k]} for k in fields if a.get(k)!=r[k]}
+        prior, current = previous_approvals.get(key, 1), next_approvals.get(key, 1)
+        if prior != current:
+            diff["required_approvals"] = {"before": prior, "after": current}
         business={k:v for k,v in diff.items() if k!='reason'}
         if diff: changes.append({'pr_no':r['pr_no'],'pr_line':r['pr_line'],'business_changed':bool(business),'changes':diff})
     return {'affected_lines':sum(c['business_changed'] for c in changes),'explanation_changes':len(changes),'changes':changes}
@@ -118,6 +130,7 @@ def simulation_impact(before, after, data, delta):
     source = {(line["pr_no"], line["pr_line"]): line for line in before["input"]}
     output = {(line["pr_no"], line["pr_line"]): line for line in after["rows"]}
     transitions, plants, categories = Counter(), Counter(), Counter()
+    approval_lines = grouping_lines = supplier_lines = 0
     for change in delta["changes"]:
         if not change["business_changed"]:
             continue
@@ -125,7 +138,12 @@ def simulation_impact(before, after, data, delta):
         plants[source[identity]["plant"]] += 1
         code = output[identity]["resolved_item_code"]
         categories[data.items.get(code, {}).get("category") or "Unclassified"] += 1
-        if route := change["changes"].get("route"):
+        fields = change["changes"]
+        approval_lines += "required_approvals" in fields
+        if group := fields.get("group_id"):
+            grouping_lines += bool(group["before"] and group["after"])
+        supplier_lines += bool({"supplier_id", "suggested_supplier_ids"} & fields.keys())
+        if route := fields.get("route"):
             transitions[(route["before"] or "Unprocessed", route["after"])] += 1
 
     def values(result):
@@ -140,4 +158,5 @@ def simulation_impact(before, after, data, delta):
                               for (prior, next_), count in sorted(transitions.items())],
         "affected_plants": dict(plants), "affected_categories": dict(categories),
         "valuation_before": values(before), "valuation_after": values(after),
+        "approval_lines": approval_lines, "grouping_lines": grouping_lines, "supplier_lines": supplier_lines,
     }

@@ -63,17 +63,19 @@ The generated contract register includes 38 expired, 38 expiring within 30 days,
 | knowledge_documents | 2,296 |
 | knowledge_chunks | 2,380 |
 | investigations | 45 |
-| purchase_orders | 27 |
-| sourcing_requests | 18 |
-| approved_pr_lines | 45 |
-| contract_ledger | 21 |
+| purchase_orders | 24 |
+| sourcing_requests | 20 |
+| approved_pr_lines | 44 |
+| contract_ledger | 15 |
 | audit_events | 130 |
 
 ![Policy Reactor impact from the Standard dataset](assets/banyan-policy-impact.png)
 
-The extra knowledge documents include quotation evidence and catalog entries. The first Standard seed took about **43 seconds**. Rerunning the same seed preserved counts. A pinned BFS-01 comparison took about **1.9 seconds** on the repeat run and changed **125 lines**, including 12 RFQ-to-RFP and 3 SPOT_PO-to-RFQ transitions. Commitment count stayed at 45. These are measurements on the local workspace.
+The table is from a fresh SQLite run after stabilizing the approval selection order. It includes 45 approval actions, of which 44 created commitments and one required another approver. Rerunning the same seed preserved counts. The separate PostgreSQL rehearsal, seeded before that ordering fix, held 45 commitments and 19 contract ledger entries. The PostgreSQL seed took 93 seconds. The SQLite repeat took 11 seconds under concurrent test load. Search indexes cover 2,296 sources, mostly generated quotation and master-data records.
 
-Pinned BFS-02 and BFS-06 comparisons against the same run affected 131 and 254 lines, with 36 and 242 processing issues respectively. Those issue counts are part of the simulated policy outcomes. Neither comparison added a commitment. The Bearings, Motors and Hydraulics smoke cases gathered 19, 17 and 17 evidence references respectively and stopped at **Needs evidence**. These cases exercised the review gate without advancing a purchase.
+A pinned BFS-01 comparison affected **134 lines**, with 116 supplier selection or ranking changes and nine approval-count changes. The route transitions include 12 RFQ-to-RFP and three SPOT_PO-to-RFQ changes. Its result had zero processing issues. Pinned versions BFS-01 through BFS-06 affected 134, 140, 162, 224, 272 and 254 lines respectively. The later versions intentionally leave some earlier inputs without an effective version when pinned. The six comparisons preserved commitment and contract ledger counts.
+
+For a clean grouping comparison, process the two dated rows in `purchase_requests/15-grouping-window.csv` under pinned policy 5.0, then simulate `policy_amendments/09-structured-grouping.json` under a version effective 1 April 2028. The 14-day baseline groups the two lines. The 11-day draft splits them into two requirements. The Bearings, Motors and Hydraulics smoke cases gathered 19, 17 and 17 evidence references respectively and stopped at **Needs evidence**.
 
 ## Demonstrate the portfolio
 
@@ -81,7 +83,7 @@ Pinned BFS-02 and BFS-06 comparisons against the same run affected 131 and 254 l
 2. **Investigation.** Find a pending Bearings, Motors or Hydraulics case. Compare dated offers and rejection reasons. For the curated valve walkthrough use requisition `VALVES-001`, proposed order date `2027-09-20` and `PN40`. The expected recommendation is RFQ at ₹576,000.
 3. **Policy change.** In Policy Reactor choose BFS-01, select run `RUN-35746fe8e1ca724987fe`, select **Selected policy only**, and click **Simulate selected policy**. Compare routes, plants and categories. To demonstrate governance, upload a structured amendment from the ZIP and inspect the draft before starting review.
 
-The kit at [Corvo_Procurement_Demo_Kit.zip](../portfolio/demo_documents/Corvo_Procurement_Demo_Kit.zip) contains **44 upload examples and 12 supporting files**. It includes 14 purchase requests, 10 supplier quotations, eight contracts, nine policy amendments and three negative examples. The supporting files are 10 investigation scenarios, the manifest and instructions. The manifest records parser results or expected negative outcomes. The kit uses CSV, XLSX, DOCX, text PDF, JSON and TXT. Quotation and contract uploads require review in the fictional workspace. Existing contract IDs cannot be approved as new contracts.
+The kit contains **47 upload examples and 13 supporting files**. It includes 15 purchase request files, 10 supplier quotations, eight contracts, 11 policy amendments and three negative examples. The supporting files are 10 investigation scenarios, the manifest and two guides. The manifest records parser results or expected negative outcomes. The kit uses CSV, XLSX, DOCX, text PDF, JSON and TXT. Quotation and contract uploads require review. Existing contract IDs cannot be approved as new contracts. [Download the ZIP](../portfolio/demo_documents/Corvo_Procurement_Demo_Kit.zip) · [Interview demo guide](../portfolio/demo_documents/DEMO_GUIDE.md)
 
 ## Boundaries and remaining validation
 

@@ -252,7 +252,7 @@ def limit_signature(policy,label):
     return [(r['id'],[(x['op'],str(x['value'])) for x in leaves(r['when']) if x['fact']=='requirement.group_value_inr']) for r in policy['rules'] if r['route'] in routes and not any(x['fact'] in {'requirement.plant','item.category','item.item_type','item.item_code'} for x in leaves(r['when']))]
 
 
-def interpret(base,text,version,effective_date,data=None):
+def interpret(base,text,version,effective_date,data=None,*,fictional_document=False):
     from .amendments import policy_diff
     policy=deepcopy(base); policy.pop('status',None); policy.pop('governance',None)
     policy.update(version=version,effective_date=effective_date)
@@ -260,6 +260,15 @@ def interpret(base,text,version,effective_date,data=None):
     context={'preserved_labels':set(),'added_rule_ids':[],'base_rules':deepcopy(base['rules'])}
     if len(text)>100000: raise ValueError('Policy text exceeds the 100,000-character interpretation limit')
     commands=r'if|when|change|set|update|revise|increase|decrease|reduce|replace|only purchases|purchases up|the revised|the previous|suggest|use|do not|exclude|at plant|for |apply|make'
+    if fictional_document:
+        cover_lines = {
+            "BANYAN FORGE SYSTEMS", "Policy amendment",
+            "FICTIONAL DEMONSTRATION ONLY - no legal or commercial effect",
+        }
+        source_lines = text.splitlines()
+        if any(line.strip() == "FICTIONAL DEMONSTRATION ONLY - no legal or commercial effect" for line in source_lines):
+            text = "\n".join(line for line in source_lines if line.strip() not in cover_lines
+                             and not re.fullmatch(r"Demonstration copy \| Page \d+ of \d+", line.strip()))
     lines=[re.sub(r'^\s*(?:[0-9]+[.)]|[-•])\s+','',x.strip()) for x in re.split(r'[\n;]+|(?<=[.!?])\s+(?=(?:'+commands+r')\b)',text,flags=re.I) if x.strip()]
     if len(lines)>500: raise ValueError('Policy has too many source lines for automatic interpretation')
     statements=[];buffer=''

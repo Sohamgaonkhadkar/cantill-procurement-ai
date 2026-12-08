@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRuns } from "@/api/hooks";
 import type { PageOf, RequirementResponse } from "@/api";
 import { PageHeading, Button, ErrorBlock, LoadingBlock, RouteTag } from "./ui";
@@ -82,19 +82,26 @@ export function Pagination({
 export function useRunSelection(allRuns = false) {
   const [params, setParams] = useSearchParams();
   const [offset, setOffset] = useState(0);
+  const [pendingRunId, setPendingRunId] = useState<string | null>(null);
   const runs = useRuns(offset);
   const runId =
-    params.get("run_id") ?? (allRuns ? "" : (runs.data?.items[0]?.id ?? ""));
+    pendingRunId ??
+    params.get("run_id") ??
+    (allRuns ? "" : (runs.data?.items[0]?.id ?? ""));
+  useEffect(() => setPendingRunId(null), [params]);
   return {
     runs,
     runId,
     allRuns,
-    setRunId: (value: string) =>
+    setRunId: (value: string) => {
+      setPendingRunId(value);
       setParams((previous) => {
-        if (value) previous.set("run_id", value);
-        else previous.delete("run_id");
-        return previous;
-      }),
+        const next = new URLSearchParams(previous);
+        if (value) next.set("run_id", value);
+        else next.delete("run_id");
+        return next;
+      });
+    },
     setOffset,
   };
 }

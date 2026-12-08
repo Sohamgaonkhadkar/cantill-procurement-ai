@@ -140,3 +140,5 @@ Record the image revision and take a database backup before updating. Roll back 
 ## Expanded local workspace
 
 Bootstrap a new named database and choose Small, Standard, or Large. Use the instructions to build or extract the demonstration package. [Setup and walkthrough](../docs/BANYAN_FORGE_PORTFOLIO.md)
+
+The [demo guide](demo_documents/DEMO_GUIDE.md) lists exact upload files, expected results, roles, and five- and 15–20-minute walkthroughs. [Download the fictional demo kit](demo_documents/Corvo_Procurement_Demo_Kit.zip)

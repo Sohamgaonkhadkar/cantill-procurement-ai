@@ -60,6 +60,21 @@ erDiagram
 
 The run snapshot contains the historical recommendation. Current approval status is stored on the requirement record. The investigation stores its case revision, request revision, source line hash, confirmed specifications, trace, evidence and lease. The review binding keys the verified case to the original requirement. The stable PR-line digest prevents a copied run from bypassing the binding.
 
+## Authentication and authorization
+
+```mermaid
+flowchart LR
+    Login[Role account or individual login] --> Session[Verified session and workspace scope]
+    Session --> Requester[Requester sees owned requests]
+    Session --> Buyer[Buyer reviews workspace requirements]
+    Session --> Admin[Admin reviews documents and policy]
+    Buyer --> Guard[Evidence freshness and purchasing authorization]
+    Admin --> Guard
+    Guard --> Commit[Audited transaction and distinct reviewer check]
+```
+
+The public hosted account resolves to a separate fictional Requester identity. Buyer and Admin use private credentials on the hosted site. Saved investigations are scoped to their owner. Policies, quotation reviews, and purchasing operations use separate role checks.
+
 ## Investigation state
 
 ```mermaid

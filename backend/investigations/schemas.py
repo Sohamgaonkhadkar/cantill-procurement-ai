@@ -141,3 +141,4 @@ class InvestigationIndex(BaseModel):
     question: str
     items: dict[str, str]
     cases: list[InvestigationIndexEntry]
+    next_offset: int | None = None

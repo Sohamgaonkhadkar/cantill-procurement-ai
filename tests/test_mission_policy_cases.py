@@ -95,7 +95,15 @@ def test_stale_policy_cannot_be_approved_after_effective_amendment(client):
     assert client.get('/api/purchase-orders').json()['total']==0
 
 def test_capex_additional_approval_requires_distinct_accounts_before_action(client):
+    baseline = upload(client, [line(item_code='I-C')]).json()
     client.post('/api/policies/propose-amendment',json={'text':'For capital equipment, require an additional sourcing approval','version':'dual-capex','effective_date':'2026-04-01'})
+    simulated = client.post('/api/policies/dual-capex/simulate', json={'run_id': baseline['id']})
+    assert simulated.status_code == 200, simulated.text
+    result = simulated.json()
+    assert result['impact']['approval_lines'] == result['comparison']['affected_lines'] == 1
+    assert result['impact']['route_transitions'] == []
+    assert result['comparison']['changes'][0]['changes']['required_approvals'] == {'before': 1, 'after': 2}
+    assert client.get('/api/sourcing').json()['total'] == 0
     for action in ['review','approve','activate']:assert client.post('/api/policies/dual-capex/'+action,json={'reason':'Source explicitly requires a second sourcing approval'}).status_code==200
     run=upload(client,[line(item_code='I-C')],version='dual-capex').json();req=run['requirements'][0]
     assert req['required_approvals']==2
@@ -110,3 +118,21 @@ def test_capex_additional_approval_requires_distinct_accounts_before_action(clie
     assert second.status_code==200 and second.json()['status']=='approved'
     assert client.get('/api/sourcing').json()['total']==1
     assert len(second.json()['recommendations'][0]['approval_votes'])==2
+
+
+def test_policy_simulation_reports_a_real_group_split(client):
+    rows = [line('GROUP-FIRST', quantity='1'),
+            line('GROUP-SECOND', quantity='1', created_at='2026-11-13 10:00')]
+    baseline = upload(client, rows).json()
+    assert len(baseline['requirements']) == 1
+    draft = client.post('/api/policies/propose-amendment', json={
+        'text': 'Change the grouping window to eleven calendar days.',
+        'version': 'split-groups', 'effective_date': '2026-04-01',
+    })
+    assert draft.status_code == 200 and draft.json()['interpretation']['complete'], draft.text
+    simulated = client.post('/api/policies/split-groups/simulate', json={'run_id': baseline['id']})
+    assert simulated.status_code == 200, simulated.text
+    result = simulated.json()
+    assert len(result['result']['requirements']) == 2 and not result['result']['issues']
+    assert result['impact']['grouping_lines'] == 1
+    assert result['impact']['route_transitions'] == []

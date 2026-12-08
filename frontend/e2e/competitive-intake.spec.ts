@@ -73,7 +73,7 @@ test("local spoken intake, safe policy handoff and calendar processing work thro
     buffer: Buffer.alloc(4_000_001),
   });
   await expect(
-    page.getByText("Maximum hosted CSV size", { exact: false }),
+    page.getByText("Choose a file up to 4 MB.", { exact: false }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Process batch", exact: true }),
