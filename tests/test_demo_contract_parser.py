@@ -99,6 +99,41 @@ def test_multiple_valid_contract_lines_are_preserved():
     parsed=ingest.validate_contract(ingest.extract_contract(pdf(source),demo=True),dataset())
     assert [x['item_code'] for x in parsed['lines']]==['DEMO-BEARING','DEMO-HOSE']
 
+def test_legacy_pending_demo_proposal_recovers_without_reupload(client,monkeypatch):
+    from backend import api
+    from backend.service import save_data
+
+    monkeypatch.setattr(api,'isolated_demo',lambda:True)
+    legacy={
+        'id':'CP-legacy','status':'pending_review','contract':None,
+        'source_text':ingest.pdf_text(pdf(GUIDE)), 'source_hash':'1'*64,
+        'source_hash_type':'sha256-pdf-bytes','manual_entry_required':True,
+        'signature_verified':False,
+        'validation_error':r'Cannot extract contract field: Contract No\.\s*(RC-\d{4}-\d+)',
+    }
+    blocked={**legacy,'id':'CP-blocked','source_text':GUIDE+'\nRC-2026-001'}
+    approved={**legacy,'id':'CP-approved','status':'approved'}
+    with api.Session.begin() as s:
+        save_data(s,dataset())
+        for payload in (legacy,blocked,approved):
+            s.add(api.ContractProposal(id=payload['id'],payload=payload))
+
+    response=client.get('/api/contracts/proposals')
+    assert response.status_code==200,response.text
+    proposals={row['id']:row for row in response.json()['items']}
+    recovered=proposals['CP-legacy']
+    assert recovered['contract']['contract_id']=='DEMO-GUIDE-CONTRACT-9B696C4'
+    assert recovered['contract']['lines'][0]['rate']=='85'
+    assert recovered['source_hash']==legacy['source_hash']
+    assert recovered['status']=='pending_review' and not recovered['signature_verified']
+    assert recovered['validation_error'] is None and not recovered['manual_entry_required']
+    assert proposals['CP-blocked']['contract'] is None
+    assert 'Assessment identifiers' in proposals['CP-blocked']['validation_error']
+    assert proposals['CP-approved']==approved
+    with api.Session() as s:
+        assert s.get(api.ContractProposal,'CP-legacy').payload==legacy
+        assert s.get(api.Contract,'DEMO-GUIDE-CONTRACT-9B696C4') is None
+
 def test_demo_upload_populates_pending_proposal_and_preserves_guards(client,monkeypatch):
     from backend import api
     from backend.service import save_data
@@ -118,6 +153,7 @@ def test_demo_upload_populates_pending_proposal_and_preserves_guards(client,monk
     assert any(p['id']==proposal['id'] and p['status']=='pending_review' for p in client.get('/api/contracts/proposals').json()['items'])
     malformed=client.post('/api/contracts/upload',files={'file':('manual.pdf',pdf('Fictional demonstration: manual transcription required'),'application/pdf')}).json()
     assert malformed['manual_entry_required'] and malformed['contract'] is None
+    assert 'Could not read the contract id' in malformed['validation_error']
     unknown=client.post('/api/contracts/upload',files={'file':('unknown.pdf',pdf(GUIDE.replace('DEMO-S-B','DEMO-S-UNKNOWN')),'application/pdf')}).json()
     assert unknown['manual_entry_required'] and unknown['validation_error']=='Unknown contract supplier'
     rejected=client.post('/api/contracts/upload',files={'file':('private.pdf',pdf(GUIDE+'\nRC-2026-001'),'application/pdf')})

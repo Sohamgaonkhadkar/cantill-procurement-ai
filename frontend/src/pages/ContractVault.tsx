@@ -57,6 +57,7 @@ export default function ContractVault() {
         ),
       );
       setAck(false);
+      setReason("");
     }
   }, [proposal?.id]);
   const upload = useMutation({
@@ -224,18 +225,20 @@ export default function ContractVault() {
                 Original PDF SHA256: {proposal.source_hash}
               </p>
               <p className="text-copper">
-                Signature authenticity is not cryptographically verified.
-                Confirm the original document yourself.
+                Check the original document and signature before approving.
+                Cryptographic signature verification is unavailable.
               </p>
               {proposal.validation_error ? (
                 <div role="alert" className="text-coral">
                   {proposal.validation_error}
                 </div>
               ) : null}
-              <Json
-                value={proposal.source_text}
-                label="Extracted source text"
-              />
+              {proposal.source_text.trim() ? (
+                <Json
+                  value={proposal.source_text}
+                  label="Extracted source text"
+                />
+              ) : null}
               <label className="field">
                 Verified contract JSON
                 <textarea

@@ -126,6 +126,10 @@ sequenceDiagram
     end
 ```
 
+## Contract proposal extraction
+
+The upload extracts PDF text once, selects the parser for the workspace, and validates the draft against the catalog. The proposal stores the extracted text and SHA-256 of the original PDF bytes. When Buyer or Admin loads a pending proposal that saved a legacy parser error, the API reinterprets that text with the current workspace parser. This refreshes the review draft in the response. Approval separately validates the submitted terms and writes the contract and its provenance.
+
 ## Deployment isolation
 
 ```mermaid

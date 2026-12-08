@@ -65,6 +65,8 @@ Each saved run includes the source lines, item-match evidence, grouping anchors,
 | Committed records with actor and time evidence | Purchase Orders, Sourcing and Audit Trail |
 | Cited fictional option comparison with a guarded buyer handoff | Investigations in the local portfolio |
 
+In Contract Vault, Buyer and Admin can review extracted contract terms against the original PDF. Older pending proposals with an extraction error can recover from their saved source text when opened. For an image-only scan, enter the terms manually or upload a searchable PDF. Approval still requires a reviewer to check the original document and record a reason.
+
 ## Historical assessment walkthrough
 
 1. **Sign in.** Choose the built-in Admin for fictional exploration or the privately provisioned Individual assessment account for supplied data.

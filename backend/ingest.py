@@ -17,22 +17,26 @@ def pdf_text(content,allow_empty=False):
     return text
 
 def extract_contract(content, *, demo=False):
-    text=pdf_text(content)
+    return extract_contract_text(pdf_text(content), demo=demo)
+
+def extract_contract_text(text, *, demo=False):
+    if not text.strip():
+        raise ValueError('This PDF contains no readable text. Enter the terms from the original document or upload a searchable PDF.')
     if demo:
         return extract_demo_contract(text)
-    def capture(pattern):
+    def capture(pattern, field):
         m=re.search(pattern,text,re.I|re.S)
-        if not m: raise ValueError('Cannot extract contract field: '+pattern)
+        if not m: raise ValueError(f'Could not read the {field} from this PDF. Enter it from the original document.')
         return m.group(1)
-    cid=capture(r'Contract No\.\s*(RC-\d{4}-\d+)')
-    sid=capture(r'Supplier\s+ID\s+(S\d+)')
-    start=capture(r'valid from\s+(\d{4}-\d{2}-\d{2})')
-    end=capture(r'valid from\s+\d{4}-\d{2}-\d{2}\s+to\s+(\d{4}-\d{2}-\d{2})')
-    cap=capture(r'not exceed INR\s+([\d,]+(?:\.\d+)?)')
+    cid=capture(r'Contract No\.\s*(RC-\d{4}-\d+)', 'contract number')
+    sid=capture(r'Supplier\s+ID\s+(S\d+)', 'supplier ID')
+    start=capture(r'valid from\s+(\d{4}-\d{2}-\d{2})', 'start date')
+    end=capture(r'valid from\s+\d{4}-\d{2}-\d{2}\s+to\s+(\d{4}-\d{2}-\d{2})', 'end date')
+    cap=capture(r'not exceed INR\s+([\d,]+(?:\.\d+)?)', 'contract ceiling')
     lines=[]
     for m in re.finditer(r'^\d+\s+(ITM-\d+)\s+(.+?)\s+([A-Z]{2,5})\s+([\d,]+(?:\.\d+)?)\s*$',text,re.M):
         code,desc,uom,rate=m.groups(); lines.append({'item_code':code,'description':desc,'uom':uom,'rate':str(number(rate))})
-    if not lines: raise ValueError('No contract lines extracted; enter fields manually')
+    if not lines: raise ValueError('Could not read the contract lines from this PDF. Enter them from the original document.')
     return {'contract_id':cid,'supplier_id':sid,'start_date':start,'end_date':end,'value_cap':str(number(cap)),'consumed_value':'0','lines':lines,'provenance':{'type':'signed_pdf','sha256':digest(text),'extracted_text':text,'signature_verified':False}}
 
 def extract_demo_contract(text):

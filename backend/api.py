@@ -21,7 +21,7 @@ from .db import User,PolicyApproval,PurchaseOrderLine,ChatMessage,AuthSession
 from .domain import Data,read_csv,csv_bytes,INPUT_COLUMNS,digest,number,money,rate_text
 from .engine import process,select_policy
 from .policy import initial_policy,validate_policy,FACTS,OPS,ROUTES
-from .ingest import pdf_text,extract_contract,validate_contract
+from .ingest import pdf_text,extract_contract_text,validate_contract
 from .service import current_data,execute_run,policies,audit,comparison,save_data,simulation_impact
 from .security import authenticate,user,require,require_owner,DEMO,configure_sessions,role_of,hash_password,submission_access,registration_enabled,SUBMISSION_PASSWORDS,ROLES
 from .suppliers import preferred
@@ -638,20 +638,31 @@ def contracts(as_of:date|None=None,offset:int=Query(0,ge=0),limit:int=Query(50,g
             committed=number(c['consumed_value'])-number(c['baseline_consumed_value'])
             rows.append({**c,'committed_value':str(committed),'remaining_value':str(number(c['value_cap'])-number(c['consumed_value'])),'supplier_status':d.suppliers[c['supplier_id']]['status'],'valid_as_of':c['start_date']<=day<=c['end_date']})
         return {**page(rows,offset,limit),'as_of':day}
+def inspect_contract_text(session, source, *, demo):
+    try:
+        contract=extract_contract_text(source, demo=demo)
+    except ValueError as exc:
+        message=str(exc)
+        prefix='Cannot extract demo contract field: '
+        if message.startswith(prefix):
+            field=message.removeprefix(prefix).replace('_',' ')
+            message=f'Could not read the {field} from this PDF. Enter it from the original document.'
+        return None,message
+    try:
+        validate_contract(contract,current_data(session))
+    except ValueError as exc:
+        return contract,str(exc)
+    return contract,None
+
 @app.post('/api/contracts/upload',tags=['Contract Vault'])
 async def upload_contract(file:UploadFile=File(...),actor=Depends(user)):
     consume_rate_limit(actor,'contract-upload',20)
     require(actor,'admin','buyer'); raw=await content(file,{'.pdf'}); source=pdf_text(raw,allow_empty=True)
-    with Session() as session:
-        demo = isolated_demo() or portfolio_enabled(session)
-    if demo: assert_demo_text(source)
-    try: proposed=extract_contract(raw, demo=demo); error=None
-    except ValueError as exc: proposed=None; error=str(exc)
     proposal_id='CP-'+uuid4().hex
     with Session.begin() as s:
-        if proposed:
-            try: validate_contract(proposed,current_data(s))
-            except ValueError as exc: error=str(exc)
+        demo=isolated_demo() or portfolio_enabled(s)
+        if demo: assert_demo_text(source)
+        proposed,error=inspect_contract_text(s,source,demo=demo)
         source_hash=hashlib.sha256(raw).hexdigest()
         payload={'id':proposal_id,'status':'pending_review','contract':proposed,'source_text':source,'source_hash':source_hash,'source_hash_type':'sha256-pdf-bytes','manual_entry_required':proposed is None or bool(error),'validation_error':error,'signature_verified':False,'actor':actor}
         s.add(ContractProposal(id=proposal_id,payload=payload)); audit(s,actor,'contract.uploaded',{'proposal_id':proposal_id,'source_hash':source_hash})
@@ -659,7 +670,26 @@ async def upload_contract(file:UploadFile=File(...),actor=Depends(user)):
 @app.get('/api/contracts/proposals',tags=['Contract Vault'])
 def contract_proposals(actor=Depends(user)):
     require(actor,'admin','buyer')
-    with Session() as s: return {'items':[r.payload for r in s.scalars(select(ContractProposal))]}
+    with Session() as s:
+        demo=isolated_demo() or portfolio_enabled(s)
+        items=[]
+        for record in s.scalars(select(ContractProposal)):
+            proposal=record.payload
+            error=proposal.get('validation_error') or ''
+            if (proposal['status']=='pending_review' and proposal.get('contract') is None
+                    and error.startswith('Cannot extract contract field: ')):
+                # Older uploads saved a private-format parser error even for fictional PDFs.
+                source=proposal['source_text']
+                try:
+                    if demo: assert_demo_text(source)
+                except WrongWorkspaceError as exc:
+                    contract,error=None,str(exc)
+                else:
+                    contract,error=inspect_contract_text(s,source,demo=demo)
+                proposal={**proposal,'contract':contract,'validation_error':error,
+                          'manual_entry_required':contract is None or bool(error)}
+            items.append(proposal)
+        return {'items':items}
 @app.get('/api/contracts/{contract_id}',tags=['Contract Vault'])
 def contract_detail(contract_id:str,as_of:date|None=None,actor=Depends(user)):
     with Session() as s:
