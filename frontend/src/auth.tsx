@@ -267,9 +267,17 @@ export function Login() {
               : "Choose a built-in account, or sign in with your own individual credentials."}
           </p>
           {portfolioWorkspace ? (
-            <p className="demo-workspace-invite" role="note">
-              Portfolio workspace · fictional data
-            </p>
+            <div className="demo-workspace-invite" role="note">
+              <strong>Portfolio workspace · fictional data</strong>
+              {!options.data?.submission_access ? (
+                <p>
+                  <a href="https://corvo-procurement-demo.vercel.app/">
+                    Open the Buyer and Admin demo ↗
+                  </a>
+                  {" "}Choose a controlled role there to show its public demo password.
+                </p>
+              ) : null}
+            </div>
           ) : options.data?.workspace_mode === "demo" ? (
             <div className="demo-workspace-invite" role="note">
               <strong>Demo workspace · fictional data</strong>

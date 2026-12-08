@@ -76,6 +76,34 @@ test("one login page autofills built-in demo roles and keeps individual password
   await expect(page).toHaveURL("http://127.0.0.1:5175/");
 });
 
+test("hosted portfolio links to fictional Buyer and Admin sign-in", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/options", (route) =>
+    route.fulfill({
+      json: {
+        submission_access: false,
+        registration_enabled: false,
+        workspace_mode: "portfolio",
+        demo_url: null,
+        roles: [{ role: "requester", password: "test-public-requester" }],
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: /Open the Buyer and Admin demo/ }),
+  ).toHaveAttribute("href", "https://corvo-procurement-demo.vercel.app/");
+  const role = page.getByLabel("Role", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toHaveValue("test-public-requester");
+  for (const value of ["buyer", "admin"]) {
+    await role.selectOption(value);
+    await expect(password).toHaveValue("");
+    await expect(password).toHaveAttribute("type", "password");
+  }
+});
+
 test("blocked entry script shows reload recovery instead of a blank page", async ({
   page,
 }) => {
