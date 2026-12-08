@@ -18,7 +18,7 @@ VITE_PORTFOLIO_INVESTIGATIONS=true npm --prefix frontend run build
 .venv/bin/python -m uvicorn backend.api:app --port 3000
 ```
 
-Choose `small` for testing, `standard` for an interview, or `large` for scale experiments. All three profiles passed generator validation. Small and Standard were seeded in local SQLite. Running the same seed again preserves counts. A different seed or profile needs a fresh database.
+Choose `small` for testing, `standard` for an interview, or `large` for scale experiments. All three profiles passed generator validation and were seeded in local SQLite. Standard was also seeded on PostgreSQL 16. Running the same seed again preserves counts. A different seed or profile needs a fresh database.
 
 ## How records reach the application
 
@@ -85,6 +85,22 @@ For a clean grouping comparison, process the two dated rows in `purchase_request
 
 The kit contains **47 upload examples and 13 supporting files**. It includes 15 purchase request files, 10 supplier quotations, eight contracts, 11 policy amendments and three negative examples. The supporting files are 10 investigation scenarios, the manifest and two guides. The manifest records parser results or expected negative outcomes. The kit uses CSV, XLSX, DOCX, text PDF, JSON and TXT. Quotation and contract uploads require review. Existing contract IDs cannot be approved as new contracts. [Download the ZIP](../portfolio/demo_documents/Corvo_Procurement_Demo_Kit.zip) · [Interview demo guide](../portfolio/demo_documents/DEMO_GUIDE.md)
 
+## Large profile benchmark
+
+Large seeded in **280 seconds** into a 137 MiB SQLite database. Including base fixtures, it contains 903 catalog items, 227 suppliers, 333 contracts, 1,653 contract lines, 20,002 historical lines, 4,001 requisitions, 8,202 requisition lines, and 60 investigations. The generator contributed 2,700 quotations and 180 approved specification sheets. A pinned BFS-01 simulation affected 143 lines while retaining all 69 purchasing commitments.
+
+The timings below use authenticated requests to the in-process FastAPI app on the same Cloud machine. Each read shows the median of three calls. The simulation is one call per profile. The Standard sample ran during concurrent browser tests. These are local observations under different load, so the readings do not establish relative scaling or hosted latency.
+
+| Operation | Standard | Large |
+|---|---:|---:|
+| Overview | 410 ms | 351 ms |
+| Pending queue, first 25 requirements | 499 ms | 429 ms |
+| Search by requisition ID | 493 ms | 361 ms |
+| Supplier ranking for one item | 847 ms | 594 ms |
+| Contract Vault, first 25 contracts | 616 ms | 547 ms |
+| Second page of saved investigations | 6 ms | 8 ms |
+| Pinned BFS-01 simulation | 3.55 s | 4.04 s |
+
 ## Boundaries and remaining validation
 
-The large profile passed record generation and validation. It has not been seeded or benchmarked end to end. The operating dataset includes 45 approved actions, below the brief's several-hundred target. The saved investigations begin as pending cases. The standard-pack cross-category workflow is separate from held-out AI evaluation. Some examples exercise manual review or conflicting-term detection rather than automatic extraction. Deployment of the expansion was outside this release.
+The operating dataset includes 45 approval actions, below the earlier several-hundred target. The saved investigations begin as pending cases. The Standard cross-category workflow is separate from held-out AI evaluation. Some examples exercise manual review or conflicting-term detection. The Large evidence covers local SQLite seed and API timing. Production performance and expanded Vercel data are outside this release.

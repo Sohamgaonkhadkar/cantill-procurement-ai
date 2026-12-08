@@ -456,7 +456,7 @@ test("real CSV, consolidated approval, policy amendment lifecycle, replay and au
   expect(uncommitted).toBeTruthy();
   await page
     .getByLabel("Inspect requirement", { exact: true })
-    .selectOption(uncommitted.id);
+    .selectOption(`${after.id}:${uncommitted.id}`);
   await page
     .getByLabel("Buyer reason", { exact: true })
     .fill("Reviewed uncommitted synthetic sourcing line");
