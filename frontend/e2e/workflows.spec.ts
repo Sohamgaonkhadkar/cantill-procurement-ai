@@ -662,12 +662,25 @@ test("real authorization errors, invalid CSV and API outage never produce synthe
     mimeType: "text/csv",
     buffer: Buffer.from("description,quantity,plant\nwrong,2,P-A"),
   });
+  const draft = page.getByRole("region", { name: "Review extracted rows" });
   await expect(
-    page.getByText("Missing CSV headers:", { exact: false }),
+    draft.getByText(/1 lines flagged during extraction/),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Process batch", exact: true }),
-  ).toBeDisabled();
+  const runs = page
+    .getByLabel("Processing run", { exact: true })
+    .locator("option");
+  const originalRuns = await runs.allTextContents();
+  const processing = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/intake/process") &&
+      response.request().method() === "POST",
+  );
+  await draft.getByRole("button", { name: "Process reviewed lines" }).click();
+  const rejected = await processing;
+  expect(rejected.status()).toBe(422);
+  expect((await rejected.json()).error.message).toContain("Row 1");
+  await expect(draft).toBeVisible();
+  expect(await runs.allTextContents()).toEqual(originalRuns);
   await page.route("**/api/overview", (route) => route.abort());
   await login(page);
   await expect(
