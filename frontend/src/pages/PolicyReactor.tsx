@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -14,6 +13,7 @@ import { useAuth } from "@/auth";
 import { Page, Json, RunPicker, useRunSelection } from "@/components/Workflow";
 import { Button, ErrorBlock, LoadingBlock } from "@/components/ui";
 import { formatNumber } from "@/lib/format";
+import { ReviewAssistant } from "@/components/ReviewAssistant";
 function definition(p: PolicyResponse): PolicyDefinition {
   return {
     version: p.version,
@@ -26,7 +26,6 @@ function object(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 }
 export default function PolicyReactor() {
-  const location = useLocation();
   const { identity } = useAuth();
   const admin = identity?.role === "admin";
   const policies = usePolicies();
@@ -44,11 +43,7 @@ export default function PolicyReactor() {
   const [editor, setEditor] = useState("");
   const [version, setVersion] = useState("");
   const [effective, setEffective] = useState("2026-04-02");
-  const [text, setText] = useState(() =>
-    typeof location.state?.policyProposalText === "string"
-      ? (location.state.policyProposalText as string)
-      : "",
-  );
+  const [text, setText] = useState("");
   const [reason, setReason] = useState("");
   const [manual, setManual] = useState(false);
   const [precedenceAcknowledged, setPrecedenceAcknowledged] = useState(false);
@@ -146,6 +141,17 @@ export default function PolicyReactor() {
       title="Change the rules. Keep the proof."
       lede="Rules are validated data. Inspect source, edit the exact DSL, simulate, review, approve and activate as separate actions."
     >
+      <ReviewAssistant
+        scope="policy"
+        onReviewProposal={
+          admin
+            ? (source) => {
+                setText(source);
+                document.getElementById("policy-amendment")?.scrollIntoView();
+              }
+            : undefined
+        }
+      />
       {policies.error ? (
         <ErrorBlock error={policies.error} />
       ) : policies.isPending ? (
@@ -607,7 +613,7 @@ export default function PolicyReactor() {
           <Json value={registry.data} label="Backend schema registry" />
         </section>
       ) : null}
-      <section className="surface-dark space-y-5 p-6">
+      <section id="policy-amendment" className="surface-dark space-y-5 p-6">
         <h2 className="font-display text-2xl">New amendment / draft</h2>
         <p className="text-lavender">
           Base version: {selected?.version ?? "—"}. Supply a unique version and

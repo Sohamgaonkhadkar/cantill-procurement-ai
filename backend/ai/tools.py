@@ -12,6 +12,7 @@ from ..matching import resolve
 from ..suppliers import preferred
 from ..domain import number,digest
 from ..amendments import policy_diff
+from ..security import require
 from .schemas import Strict
 from .safety import authorize_actor
 from .retrieval import search
@@ -117,6 +118,8 @@ def _execute(session,actor,name,args):
 
 def read_in_session(session,actor,name,arguments,*,query_embedding=None,embedding_model=None):
     if name not in REGISTRY:raise ValueError('Tool is not in the read-only registry')
+    if name in {'get_active_policy','search_policy_clauses','compare_policy_versions'}:
+        require(actor,'buyer','admin')
     raw=json.loads(arguments) if isinstance(arguments,str) else arguments
     args=REGISTRY[name][0].model_validate(raw)
     authorize_actor(session,actor)

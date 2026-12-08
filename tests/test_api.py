@@ -26,7 +26,7 @@ def client(tmp_path,monkeypatch,data):
     engine.dispose()
 
 def upload(client,rows=None,version='5.0'):
-    return client.post('/api/process-batch',files={'file':('synthetic.csv',csv_bytes(rows or [line()],INPUT_COLUMNS),'text/csv')},data={'policy_version':version})
+    return client.post('/api/process-batch',files={'file':('synthetic.csv',csv_bytes(rows or [line()],INPUT_COLUMNS),'text/csv')},data={'policy_version':version} if version else {})
 
 def test_batch_persistence_exports_replay(client):
     response=upload(client); assert response.status_code==200,response.text

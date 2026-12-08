@@ -6,11 +6,17 @@ test("local spoken intake, safe policy handoff and calendar processing work thro
   await page.addInitScript(() =>
     localStorage.setItem("corvo.intro.seen.v1", "1"),
   );
-  await page.goto("/");
+  await page.goto("/batch-lab?method=text");
   await page.getByLabel("Role", { exact: true }).selectOption("admin");
   await page.getByLabel("Password", { exact: true }).fill("corvo-demo");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  await expect(page).toHaveURL(/\/request-studio\?.*\bview=upload\b/);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("link", { name: "Batch Lab", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("link", { name: "Request Studio", exact: true }).click();
   async function say(message: string) {
     await page
@@ -38,17 +44,30 @@ test("local spoken intake, safe policy handoff and calendar processing work thro
   expect(dated.message).toContain("YYYY-MM-DD");
   const source =
     "Change the spot purchasing limit from INR 200000 to INR 175000";
-  const proposed = await say(source);
-  expect(proposed.state.policy_proposal_text).toBe(source);
-  expect(proposed.run).toBeNull();
+  const redirected = await say(source);
+  expect(redirected.state.policy_proposal_text).toBeUndefined();
+  expect(redirected.run).toBeNull();
+  await page.getByRole("link", { name: "Policy Reactor", exact: true }).click();
+  const policy = page.getByRole("region", { name: "Policy assistant" });
+  await policy
+    .getByLabel("Ask about policy")
+    .fill(
+      "What are the conditions for selecting a contract-based purchase order?",
+    );
+  await policy.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(policy.getByText(/active and eligible supplier/)).toBeVisible();
+  await policy.getByLabel("Ask about policy").fill(source);
+  await policy.getByRole("button", { name: "Ask", exact: true }).click();
   await page
-    .getByRole("link", { name: "Review policy proposal", exact: true })
+    .getByRole("button", { name: "Review policy proposal", exact: true })
     .click();
   await expect(page.getByLabel("Amendment text", { exact: true })).toHaveValue(
     source,
   );
   await page.getByRole("link", { name: "Request Studio", exact: true }).click();
-  await page.getByRole("link", { name: "Files and multiple items", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Files and multiple items", exact: true })
+    .click();
   await page.getByLabel("Batch processing mode").selectOption("calendar");
   await page.getByLabel("Batch policy version").selectOption("5.0");
   const csv =

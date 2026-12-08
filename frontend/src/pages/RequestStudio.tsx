@@ -14,12 +14,13 @@ export default function RequestStudio() {
   const [fictionalAcknowledged, setFictionalAcknowledged] = useState(false);
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: api.aiStatus });
   const [chat, setChat] = useState<ChatResponse | null>(
-    () => qc.getQueryData<ChatResponse>(["chat-current"]) ?? null,
+    () => qc.getQueryData<ChatResponse>(["request-intake-chat"]) ?? null,
   );
   const masters = useMasters();
   const send = useMutation({
     mutationFn: (message: string) =>
       api.chat(message, chat?.session_id, {
+        scope: "intake",
         request_id: crypto.randomUUID(),
         expected_revision: chat?.revision ?? 0,
         action:
@@ -32,7 +33,7 @@ export default function RequestStudio() {
       }),
     onSuccess: (data) => {
       setChat(data);
-      qc.setQueryData(["chat-current"], data);
+      qc.setQueryData(["request-intake-chat"], data);
       setInput("");
       if (data.run) void qc.invalidateQueries();
     },
@@ -64,10 +65,7 @@ export default function RequestStudio() {
                 : "Gemini key required · local mode active"
               : "Local procurement assistant"}
           </strong>
-          <p>
-            Purchasing decisions are calculated by the deterministic engine.
-            Source references identify the records used in an answer.
-          </p>
+          <p>Use this chat to draft, correct and submit a purchase request.</p>
           {ai.data?.external_eligible ? (
             <label className="check-field mt-3">
               <input
@@ -98,32 +96,6 @@ export default function RequestStudio() {
               >
                 <span className="eyebrow">{String(m.role)}</span>
                 <p className="mt-2 whitespace-pre-wrap">{String(m.content)}</p>
-                {Array.isArray(m.citations) && m.citations.length ? (
-                  <div className="source-cards">
-                    {m.citations.map((raw, j) => {
-                      const source = raw as Record<string, unknown>;
-                      return (
-                        <details key={j}>
-                          <summary>
-                            {String(source.title)}
-                            {source.clause ? " · " + String(source.clause) : ""}
-                            {source.page
-                              ? " · page " + String(source.page)
-                              : ""}
-                          </summary>
-                          <p className="whitespace-pre-wrap">
-                            {String(source.excerpt)}
-                          </p>
-                          <small>
-                            Version{" "}
-                            {String(source.policy_version ?? "record snapshot")}{" "}
-                            · {String(source.content_hash).slice(0, 12)}
-                          </small>
-                        </details>
-                      );
-                    })}
-                  </div>
-                ) : null}
               </motion.div>
             ))
           ) : (
@@ -136,9 +108,7 @@ export default function RequestStudio() {
         {chat ? (
           <p className="mt-3 text-sm text-lavender">
             {chat.ai_status === "available"
-              ? chat.mode === "intake"
-                ? "Gemini-assisted intake · server-validated draft"
-                : "Gemini answer · source-checked"
+              ? "Gemini-assisted intake · server-validated draft"
               : chat.ai_status === "local_only"
                 ? "Local response · no external model call"
                 : chat.ai_status === "disabled"
@@ -151,15 +121,6 @@ export default function RequestStudio() {
           </p>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          {typeof state.policy_proposal_text === "string" ? (
-            <Link
-              className="button"
-              to="/policy-reactor"
-              state={{ policyProposalText: state.policy_proposal_text }}
-            >
-              Review policy proposal
-            </Link>
-          ) : null}
           {chat?.alternatives.map((a, i) => (
             <Button
               key={i}
@@ -231,7 +192,7 @@ export default function RequestStudio() {
                     className="text-lime underline"
                     to={traceUrl(r, chat.run!.id)}
                   >
-                    Inspect decision evidence
+                    View request status
                   </Link>
                 </div>
               ))

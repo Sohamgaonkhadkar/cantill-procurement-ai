@@ -75,6 +75,10 @@ flowchart LR
 
 The public hosted account resolves to a separate fictional Requester identity. Buyer and Admin use private credentials on the hosted site. Saved investigations are scoped to their owner. Policies, quotation reviews, and purchasing operations use separate role checks.
 
+Request Studio accepts draft intake and explicit submission. Buyer and Admin can open Policy Reactor for cited rule and version questions. Buyer Inbox binds explanations to a specific stored run and requirement. The server checks the role and conversation scope before returning history or citations. Requester views omit policy snapshots and rule traces, and earlier requester chat sessions without an intake scope are closed to prevent disclosure from mixed conversations.
+
+Request Studio is the canonical intake page. Bookmarks for `/batch-lab` open `/request-studio?view=upload` and retain the original run and intake parameters.
+
 ## Investigation state
 
 ```mermaid

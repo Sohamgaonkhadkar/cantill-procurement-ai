@@ -17,7 +17,7 @@ from backend.ai.grounding import validate_answer
 from backend.ai.tools import execute
 from backend.ai.budget import reserve,settle,BudgetExceeded
 from backend.security import Principal
-from test_api import client
+from test_api import client,upload
 
 @pytest.fixture(autouse=True)
 def local_ai(monkeypatch):
@@ -26,6 +26,73 @@ def local_ai(monkeypatch):
 
 def chat(client,message,**fields):
     return client.post('/api/chat/messages',json={'message':message,**fields})
+
+
+def _role_headers(client, role):
+    token = client.post('/api/auth/login', json={'role': role, 'password': 'corvo-demo'}).json()['access_token']
+    return {'Authorization': 'Bearer ' + token}
+
+
+def test_requester_cannot_use_policy_chat_or_read_an_old_source(client):
+    requester = _role_headers(client, 'requester')
+    question = 'What are the conditions for selecting a contract-based purchase order?'
+    path = '/api/chat/messages'
+    denied = client.post(path, headers=requester, json={'message':question,'scope':'policy'})
+    assert denied.status_code == 403
+    result = client.post(path, headers=requester, json={'message':question}).json()
+    assert result['mode'] == 'intake' and result['tools_used'] == [] and result['citations'] == []
+    assert client.get('/api/chat/sessions/'+result['session_id'], headers=requester).status_code == 200
+    for url in ['/api/policies', '/api/policy-schema', '/api/policies/5.0/precedence',
+                '/api/knowledge/search?q=contract']:
+        assert client.get(url, headers=requester).status_code == 403
+    with api.Session.begin() as db:
+        db.add(Chat(id='CHAT-legacy-requester', payload={
+            'actor':'requester','messages':[{'role':'assistant','content':'Old policy text'}],
+            'sources':{'TOOL-old':{'excerpt':'Old policy rule'}},
+        }))
+    assert client.get('/api/chat/sessions/CHAT-legacy-requester',headers=requester).status_code == 403
+    assert client.get('/api/chat/sessions/CHAT-legacy-requester/sources/TOOL-old',headers=requester).status_code == 403
+    assert client.post(path, headers=requester, json={'scope':'intake','session_id':'CHAT-legacy-requester',
+                                                      'message':'Continue'}).status_code == 403
+
+
+def test_requester_submission_returns_outcome_without_policy_details(client):
+    requester = _role_headers(client, 'requester')
+    draft = client.post('/api/chat/messages', headers=requester, json={
+        'scope':'intake','message':'Need 10 units I-A P-A 2099-11-20 Normal',
+    }).json()
+    assert draft['state']['ready']
+    submitted = client.post('/api/chat/messages', headers=requester, json={
+        'scope':'intake','message':'confirm','action':'confirm','session_id':draft['session_id'],
+    }).json()
+    run = submitted['run']
+    assert run['policy_snapshots'] == [] and 'clause' not in submitted['message']
+    assert run['requirements'][0]['evidence']['rule_trace'] == []
+    assert run['requirements'][0]['evidence']['valuation']['lookback_days'] is None
+    assert client.get('/api/runs/'+run['id'],headers=requester).json()['policy_snapshots'] == []
+    assert client.post('/api/runs/'+run['id']+'/replay',headers=requester).status_code == 403
+
+
+def test_buyer_assistants_are_read_only_and_decisions_stay_bound_to_the_selected_run(client):
+    buyer = _role_headers(client, 'buyer')
+    path = '/api/chat/messages'
+    result = client.post(path, headers=buyer, json={
+        'scope':'policy','message':'When is a contract-based purchase order selected?',
+    }).json()
+    assert result['grounded'] and result['citations'][0]['policy_version'] == '5.0'
+    assert client.post(path, headers=buyer, json={
+        'scope':'intake','message':'Need bearings','session_id':result['session_id'],
+    }).status_code == 409
+    run = upload(client).json()
+    context = {'scope':'decision','run_id':run['id'],'requirement_id':run['requirements'][0]['id']}
+    question = {'message':'Why was a contract not selected?',**context}
+    decision = client.post(path,headers=buyer,json=question).json()
+    assert decision['grounded'] and decision['tools_used'] == ['get_decision_evidence']
+    assert run['requirements'][0]['route'] in decision['message'] and decision['run'] is None
+    assert client.post(path, headers=buyer, json={
+        **question,'session_id':decision['session_id'],'requirement_id':'REQ-another',
+    }).status_code == 409
+    assert client.post(path, headers=buyer, json={**question,'action':'confirm'}).status_code == 422
 
 def test_live_external_denied_before_client(monkeypatch):
     monkeypatch.setenv('AI_EXTERNAL_CALLS_ENABLED','true');monkeypatch.setattr(safety,'isolated_demo',lambda:False)
@@ -102,6 +169,39 @@ def test_current_procurement_policy_is_readable_without_gemini(client):
     assert 'first matching rule' in result['message'] and 'Active-supplier' in result['message']
     assert 'group_value_inr' not in result['message'] and '{' not in result['message']
     assert result['citations'] and result['ai_status']=='local_only'
+
+
+@pytest.mark.parametrize('question', [
+    'What are the conditions for selecting a contract-based purchase order?',
+    'When does a contract-backed PO qualify under policy 5.0 on 2026-08-01?',
+])
+def test_contract_order_criteria_use_the_enforced_policy(client, monkeypatch, question):
+    monkeypatch.setenv('AI_EXTERNAL_CALLS_ENABLED', 'true')
+    monkeypatch.setattr(safety, 'isolated_demo', lambda: True)
+    monkeypatch.setattr(Provider, 'tool_calls', lambda *args: pytest.fail('Policy rule used a model planner'))
+    monkeypatch.setattr(Provider, 'structured', lambda *args: pytest.fail('Policy rule used model prose'))
+    response = chat(client, question, demo_data_acknowledged=True)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result['grounded'] and result['tools_used'] == ['get_active_policy']
+    assert result['citations'][0]['policy_version'] == '5.0' and result['run'] is None
+    assert all(term in result['message'] for term in ('Rule 5.2', 'first matching rule',
+                                                      'active and eligible supplier', 'remaining ceiling'))
+    if '2026-08-01' in question:
+        assert '2026-08-01' in result['message']
+
+
+def test_model_refusal_preserves_verified_local_policy(client, monkeypatch):
+    monkeypatch.setenv('AI_EXTERNAL_CALLS_ENABLED', 'true')
+    monkeypatch.setattr(safety, 'isolated_demo', lambda: True)
+    from backend.ai import grounding
+    monkeypatch.setattr(grounding, 'isolated_demo', lambda: True)
+    answer = GroundedAnswer(answer='No evidence found.', citation_ids=[],
+                            insufficient_evidence=True, suggested_followups=[])
+    monkeypatch.setattr(Provider, 'structured', lambda *args: ProviderResult(answer, 'mock', 1, 1, 1))
+    result = chat(client, 'What is the current policy?', demo_data_acknowledged=True).json()
+    assert result['grounded'] and result['citations'] and 'version 5.0' in result['message']
+    assert result['ai_status'] == 'local_evidence'
 
 
 def test_current_policy_uses_one_generation_and_no_planner(client,monkeypatch):

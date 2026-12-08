@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { api, ApiError } from "@/api";
 import { setToken, setDemoWorkspace } from "@/api/http";
 import { Button, ErrorBlock } from "@/components/ui";
@@ -46,6 +46,7 @@ export function useAuth() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const qc = useQueryClient();
+  const location = useLocation();
   const navigate = useNavigate();
   const clear = () => {
     setToken(null);
@@ -101,7 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           "Built-in accounts require the isolated demo workspace.",
         );
       qc.clear();
-      navigate("/", { replace: true });
+      if (!["/request-studio", "/batch-lab"].includes(location.pathname)) {
+        navigate("/", { replace: true });
+      }
       setIdentity(me);
     } catch (e) {
       clear();

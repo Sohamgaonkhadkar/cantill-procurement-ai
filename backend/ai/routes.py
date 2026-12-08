@@ -89,6 +89,7 @@ def install(app,factory,lock):
 
     @router.get('/knowledge/search',response_model=KnowledgeSearch)
     def query(q:str=Query(min_length=1,max_length=500),policy_version:str|None=None,as_of_date:date|None=None,actor=Depends(user)):
+        require(actor,'buyer','admin')
         with factory()() as session:
             authorize_actor(session,actor)
             results=search(session,actor,q,as_of_date or today(),policy_version=policy_version,top_k=settings().top_k)
@@ -96,6 +97,7 @@ def install(app,factory,lock):
 
     @router.get('/knowledge/chunks/{chunk_id}',response_model=KnowledgeChunkResponse)
     def chunk(chunk_id:str,actor=Depends(user)):
+        require(actor,'buyer','admin')
         with factory()() as session:
             authorize_actor(session,actor);part=session.get(KnowledgeChunk,chunk_id)
             doc=session.get(KnowledgeDocument,part.document_id) if part else None
@@ -104,9 +106,12 @@ def install(app,factory,lock):
 
     @router.get('/chat/sessions/{session_id}/sources/{source_id}',response_model=SourceSnapshot)
     def chat_source(session_id:str,source_id:str,actor=Depends(user)):
+        require(actor,'buyer','admin')
+        from .coordinator import authorize_chat
         with factory()() as session:
             authorize_actor(session,actor);record=session.get(Chat,session_id)
             if not record or record.payload['actor']!=str(actor):raise HTTPException(404,'Source not found')
+            authorize_chat(record.payload,actor)
             source=record.payload.get('sources',{}).get(source_id)
             if not source:raise HTTPException(404,'Source not found')
             return {'citation':source,'snapshot':True}

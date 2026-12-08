@@ -10,7 +10,7 @@ from .schemas import IntentPlan
 
 QUESTION_INTENTS={'policy_question','contract_question','supplier_question','decision_explanation','general_procurement_question'}
 
-def conversational_reply(message,state):
+def conversational_reply(message,state,*,intake_only=False):
     """Handle whole social/help turns locally without changing drafts or consent.
 
     Whole-turn matches leave substantive follow-up questions and purchases on
@@ -25,20 +25,31 @@ def conversational_reply(message,state):
     if re.fullmatch(r'(?:thanks(?: a lot| so much)?|thank you(?: very much)?|thx|ty|cheers|ok(?:ay)?|got it|understood)(?:[, ]+(?:thanks|thank you))?',text):
         if state.get('ready'):
             return "You're welcome. Your draft is unchanged. Review it and select Confirm and create PR when you are ready; this message has not created a request."
+        if intake_only:
+            return "You're welcome. You can continue your purchase draft here."
         return "You're welcome. You can continue your purchase draft or ask about a policy, supplier or contract."
     greeting=bool(re.fullmatch(r'(?:hi|hello|hey|good morning|good afternoon|good evening)(?: corvo)?',text))
     help_request=bool(re.fullmatch(r'(?:help|help me|what can you do|how (?:do i|can i) (?:start|use (?:this|the chatbot)|create (?:a |my )?(?:pr|purchase request))|(?:what|which) (?:details|information|fields) (?:do you need|should i provide))',help_text))
     echoed_prompt=bool(re.fullmatch(r'tell me the item or specification, quantity, plant, need-by date and whether this is normal or emergency',text))
     if not (greeting or help_request or echoed_prompt):return None
     if help_text=='what can you do':
+        if intake_only:
+            return "I can help you draft a purchase request, check its details, and submit it for buyer review after you confirm."
         return "Hello! I'm Corvo, your procurement assistant. I can help you draft a purchase request, correct its details, explain the current policy, look up contracts and suppliers, and explain a saved decision. Tell me what you need or ask a specific question. I only create a purchase request after you review and confirm it; approvals stay with authorized buyers."
     if state.get('ready'):
         return 'Your purchase draft is complete. Review the specification panel, send any corrections, or select Confirm and create PR. No request is created until you confirm.'
     guidance='Describe what you want to buy: item code or specification, quantity, plant, need-by date and Normal or Emergency urgency. These details must come from you; I will not invent them.'
     missing=state.get('missing_fields',[])
     if missing:guidance+=' Your draft still needs: '+', '.join(field.replace('_',' ') for field in missing)+'.'
-    else:guidance+=' You can also ask a specific policy, supplier or contract question.'
+    elif not intake_only:guidance+=' You can also ask a specific policy, supplier or contract question.'
     return ('Hello. ' if greeting else '')+guidance
+
+
+def contract_order_policy_question(message):
+    return bool(
+        re.search(r'\bcontract(?:[-\s]+(?:based|backed))?[-\s]+(?:purchase orders?|pos?)\b|\bcontract_po\b', message, re.I)
+        and re.search(r'\b(?:conditions?|criteria|requirements?|rules?|select(?:ed|ing|ion)?|qualif\w*|when|decid\w*)\b', message, re.I)
+    )
 
 
 def local_intent(message,state):
@@ -53,6 +64,7 @@ def local_intent(message,state):
         if re.search(r'\bhow\b.*\b(?:suppliers?|vendors?)\b.*\brank|\b(?:supplier|vendor) ranking (?:method|formula|weights)\b',text):return 'policy_question'
         if re.search(r'\b(?:what happens|how)\b.*\bcontract\b.*\b(?:insufficient|exhausted|runs out)\b',text):return 'policy_question'
         if any(word in text for word in ['decision','this pr','this request','rejected']) or re.search(r'\b(?:RUN|REQ)-[A-Za-z0-9-]+',message):return 'decision_explanation'
+        if contract_order_policy_question(message):return 'policy_question'
         if any(word in text for word in ['supplier','vendor','preferred']):return 'supplier_question'
         if 'contract' in text:return 'contract_question'
         if any(word in text for word in ['policy','limit','threshold','rfq','rfp','emergency','capital','group','blocked']):return 'policy_question'

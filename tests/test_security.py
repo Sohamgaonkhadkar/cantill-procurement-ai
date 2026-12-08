@@ -36,9 +36,10 @@ def test_requester_ownership_for_lists_details_exports_and_replay(client):
     alice,bruno=token(client,'alice'),token(client,'bruno')
     admin_headers=dict(client.headers)
     client.headers.update(alice)
-    result=upload(client).json(); rid=result['id']; req=result['requirements'][0]['id']
+    result=upload(client,version=None).json(); rid=result['id']; req=result['requirements'][0]['id']
     assert result['input'][0]['requester']=='alice'
     assert client.get('/api/runs').json()['total']==1
+    assert client.post('/api/runs/'+rid+'/replay').status_code==403
     client.headers.update(bruno)
     assert client.get('/api/runs').json()['total']==0
     assert client.get('/api/requirements').json()['total']==0

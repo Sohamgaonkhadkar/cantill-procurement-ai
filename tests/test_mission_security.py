@@ -35,7 +35,8 @@ def test_same_input_has_distinct_ownership_without_changing_business_output(clie
     original=upload(client,[line(requester='alice')]).json()
     login=client.post('/api/auth/login',json={'username':'alice','password':PASSWORD}).json()
     client.headers['Authorization']='Bearer '+login['access_token']
-    own=upload(client,[line(requester='alice')]).json()
+    assert upload(client,[line(requester='alice')],version='5.0').status_code==403
+    own=upload(client,[line(requester='alice')],version=None).json()
     assert own['id']!=original['id'] and own['actor']=='alice'
     assert own['output_hash']==original['output_hash']
     assert client.get('/api/runs/'+own['id']).status_code==200

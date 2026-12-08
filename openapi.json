@@ -8450,6 +8450,46 @@
             "type": "boolean",
             "title": "Demo Data Acknowledged",
             "default": false
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "intake",
+                  "policy",
+                  "decision"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "requirement_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
           }
         },
         "additionalProperties": false,
@@ -12123,7 +12163,14 @@
             "title": "Exact Value"
           },
           "lookback_days": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Lookback Days"
           }
         },

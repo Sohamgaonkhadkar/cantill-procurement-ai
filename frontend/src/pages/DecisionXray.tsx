@@ -15,6 +15,7 @@ import { XRayScene, type XPlate, type ViewState } from "@/components/XRayScene";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
 import { InvestigateRequirement } from "@/components/InvestigateRequirement";
 import { formatMoney } from "@/lib/format";
+import { useAuth } from "@/auth";
 const TITLES = [
   "ITEM RESOLUTION",
   "REQUIREMENT GROUPING",
@@ -23,6 +24,7 @@ const TITLES = [
   "FINAL ROUTE",
 ];
 export default function DecisionXray() {
+  const requester = useAuth().identity?.role === "requester";
   const { requestId } = useParams();
   const navigate = useNavigate();
   const selection = useRunSelection();
@@ -79,8 +81,12 @@ export default function DecisionXray() {
   return (
     <Page
       eyebrow="DECISION X-RAY · IMMUTABLE EVIDENCE"
-      title="Inspect the machine."
-      lede="Matching, grouping, exact valuation and policy evidence come from the stored procurement run."
+      title={requester ? "Track your request" : "Inspect the machine."}
+      lede={
+        requester
+          ? "View the status of your own purchase requests."
+          : "Matching, grouping, exact valuation and policy evidence come from the stored procurement run."
+      }
     >
       <RunPicker
         selection={{
@@ -126,6 +132,19 @@ export default function DecisionXray() {
         <LoadingBlock />
       ) : !r ? (
         <p>No requirement selected.</p>
+      ) : requester ? (
+        <section
+          className="surface-dark space-y-3 p-5"
+          aria-label="Request outcome"
+        >
+          <h2 className="font-display text-xl">{r.description}</h2>
+          <p>
+            {r.quantity} {r.lines[0]?.uom} · {r.plant}
+          </p>
+          <p>Needed by {r.need_by_date}</p>
+          <RouteTag route={r.route} />
+          <p>Status · {r.approval_status}</p>
+        </section>
       ) : (
         <>
           <div className="toolbar">

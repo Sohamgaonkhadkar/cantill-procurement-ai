@@ -16,34 +16,63 @@ from ..domain import digest
 from ..service import current_data,execute_run,audit
 from ..matching import specification_description
 from ..chat import parse_message
+from ..request_views import visible_run
+from ..security import require,role_of
 from .config import settings
 from .safety import ExternalContext,PrivacyBoundaryError,assert_external_allowed,authorize_actor
 from .provider import Provider,ProviderUnavailable
 from .budget import BudgetExceeded
 from .schemas import IntentPlan,GroundedAnswer
-from .intent import local_intent,conversational_reply,QUESTION_INTENTS,validate_updates,validate_draft,update_specifications
+from .intent import local_intent,conversational_reply,contract_order_policy_question,QUESTION_INTENTS,validate_updates,validate_draft,update_specifications
 from .prompts import INTENT_PROMPT,ANSWER_PROMPT
 from .tools import execute,definitions,today
 from .grounding import provenance,model_evidence,citations_for,local_answer,validate_answer,display_answer
 
 LEASE_SECONDS=240
 
-def _reserve(factory,lock,body,actor):
+def authorize_chat(payload, actor):
+    if payload['actor'] != str(actor):
+        raise HTTPException(403, 'This session belongs to another actor')
+    if payload.get('scope') != 'intake':
+        require(actor, 'buyer', 'admin')
+
+
+def _chat_scope(body, actor):
+    scope = body.scope or ('intake' if role_of(actor) == 'requester' else 'legacy')
+    if scope != 'intake':
+        require(actor, 'buyer', 'admin')
+    if scope in {'policy', 'decision'} and body.action != 'message':
+        raise HTTPException(422, 'This assistant only accepts questions')
+    if scope == 'decision':
+        if not body.run_id or not body.requirement_id:
+            raise HTTPException(422, 'Select a processing run and requirement first')
+        return scope, {'run_id': body.run_id, 'requirement_id': body.requirement_id}
+    if body.run_id or body.requirement_id:
+        raise HTTPException(422, 'Run and requirement are only used for decision questions')
+    return scope, None
+
+
+def _reserve(factory,lock,body,actor,scope,decision):
     session_id=body.session_id or 'CHAT-'+uuid4().hex
     request_id=body.request_id or uuid4().hex
     turn_id='TURN-'+digest([str(actor),request_id])[:40]
-    request_hash=digest([body.session_id,body.message,body.action,body.expected_revision,body.demo_data_acknowledged])
+    request_hash=digest([body.session_id,body.message,body.action,body.expected_revision,body.demo_data_acknowledged,scope,decision])
     with lock,factory.begin() as session:
         authorize_actor(session,actor)
         prior=session.get(ChatTurn,turn_id)
         if prior:
+            authorize_chat(session.get(Chat,prior.chat_id).payload,actor)
             if prior.request_hash!=request_hash:raise HTTPException(409,'Request ID was already used for a different message')
             if prior.status=='completed':return None,None,None,deepcopy(prior.response)
             raise HTTPException(409,'This message is pending or expired; retrieve the session before retrying with a new request ID')
         record=session.scalar(select(Chat).where(Chat.id==session_id).with_for_update())
         if body.session_id and not record:raise HTTPException(404,'Chat session not found')
-        payload=deepcopy(record.payload) if record else {'actor':str(actor),'messages':[],'state':{},'revision':0}
-        if payload['actor']!=str(actor):raise HTTPException(403,'This session belongs to another actor')
+        payload=deepcopy(record.payload) if record else {
+            'actor':str(actor),'messages':[],'state':{},'revision':0,'scope':scope,'decision':decision,
+        }
+        authorize_chat(payload,actor)
+        if payload.get('scope','legacy')!=scope or payload.get('decision')!=decision:
+            raise HTTPException(409,'Start a new conversation for this workspace or requirement')
         if len(payload['messages'])>=400:raise HTTPException(409,'Chat session limit reached; start a new session')
         revision=payload.get('revision',0)
         if body.expected_revision is not None and revision!=body.expected_revision:raise HTTPException(409,'Chat changed; retrieve the current session before sending again')
@@ -62,7 +91,18 @@ def _local_tools(message,intent,data):
     """Conservative defaults also make live knowledge work without a provider."""
     args={};name='search_policy_clauses'
     if intent=='policy_question':
+        compare=re.search(r'\bcompare\s+(?:policy\s+)?versions?\s+([A-Z0-9._-]+)\s+(?:and|with|to)\s+([A-Z0-9._-]+)',message,re.I)
+        if compare:
+            return [{'name':'compare_policy_versions','arguments':{
+                'version_a':compare[1].rstrip('.'),'version_b':compare[2].rstrip('.'),
+            }}]
         name='get_active_policy' if re.search(r'\b(?:current|active|effective) (?:procurement |purchasing )?policy\b',message,re.I) else 'search_policy_clauses'
+        version=re.search(r'\b(?:policy(?: version)?|version)\s+([A-Z0-9._-]*\d[A-Z0-9._-]*)',message,re.I)
+        day=re.search(r'\b\d{4}-\d{2}-\d{2}\b',message)
+        if contract_order_policy_question(message) or version or day:
+            name='get_active_policy'
+            if day:args['as_of_date']=day[0]
+            if version and (not day or version[1]!=day[0]):args['policy_version']=version[1].rstrip('.')
     elif intent=='contract_question':
         ids=[c['contract_id'] for c in data.contracts if c['contract_id'].casefold() in message.casefold()]
         name='get_contract_details' if len(ids)==1 else 'search_contracts'
@@ -81,20 +121,29 @@ def _local_tools(message,intent,data):
     return [{'name':name,'arguments':args}]
 
 def _compute(factory,body,actor,payload,session_id):
+    scope=payload.get('scope','legacy')
+    if scope=='decision':
+        output=execute(factory,actor,'get_decision_evidence',payload['decision'])
+        citations=citations_for([output],session_id)
+        reply=local_answer('decision_explanation',[output],decision_question=body.message)
+        return {},reply,'decision_explanation','knowledge',citations,['get_decision_evidence'],True,[],'local_evidence',False
     with factory() as session:
         authorize_actor(session,actor);data=current_data(session)
     state=deepcopy(payload.get('state',{}));intent=local_intent(body.message,state)
-    from ..proposals import handoff
-    from ..security import role_of
-    proposal=handoff(state,body.message,role_of(actor)) if body.action=='message' else None
+    from ..proposals import handoff,proposal_text
+    proposal=handoff(state,body.message,role_of(actor)) if scope in {'policy','legacy'} and body.action=='message' else None
     if proposal:return proposal[0],proposal[1],'policy_proposal','knowledge',[],[],False,[],'local_only',False
     state.pop('policy_proposal_text',None)
     if body.action=='message':
-        guidance=conversational_reply(body.message,state)
+        guidance=conversational_reply(body.message,state,intake_only=scope=='intake') if scope!='policy' else None
         if guidance is not None:
             return state,guidance,'general_procurement_question',payload.get('mode','intake'),[],[],False,[],'local_only',False
     if body.action=='confirm':intent='confirm_purchase_request'
     if body.action=='cancel':intent='cancel_purchase_request'
+    if scope=='policy' and intent!='unsupported':
+        intent='policy_question'
+    if scope=='intake' and (intent in QUESTION_INTENTS or proposal_text(body.message)):
+        return state,'Request Studio helps you draft a purchase request. Ask your buyer about procurement policy.',intent,'intake',[],[],False,[],'local_only',False
     status='local_only';plan=None;outputs=[];followups=[]
     context=ExternalContext(body.demo_data_acknowledged,('fictional_demo',),True)
     provider=Provider(factory,actor);external=False
@@ -111,6 +160,8 @@ def _compute(factory,body,actor,payload,session_id):
             if plan.intent not in {'confirm_purchase_request','cancel_purchase_request'} and intent not in QUESTION_INTENTS:intent=plan.intent
             status='available'
         except (ProviderUnavailable,PrivacyBoundaryError,BudgetExceeded):status='unavailable_local_fallback'
+    if scope=='intake' and intent in QUESTION_INTENTS:
+        return state,'Request Studio helps you draft a purchase request. Ask your buyer about procurement policy.',intent,'intake',[],[],False,[],'local_only',False
     if intent=='cancel_purchase_request':return {},'Draft cancelled. No purchase request was created.',intent,'intake',[],[],False,[],status,False
     if intent=='confirm_purchase_request':
         valid=validate_draft(state,data)
@@ -132,6 +183,7 @@ def _compute(factory,body,actor,payload,session_id):
             ) + "."
         return state,reply,intent,'intake',[],[],False,[],status,False
     calls=_local_tools(body.message,intent,data)
+    contract_order = intent == 'policy_question' and contract_order_policy_question(body.message)
     allowed={
         'policy_question':{'get_active_policy','search_policy_clauses','compare_policy_versions'},
         'contract_question':{'search_contracts','get_contract_details','get_supplier_details'},
@@ -172,13 +224,16 @@ def _compute(factory,body,actor,payload,session_id):
         for call in _local_tools(body.message,intent,data):
             try:outputs.append(execute(factory,actor,call['name'],call['arguments']))
             except (ValueError,HTTPException,KeyError,TypeError):pass
-    citations=citations_for(outputs,session_id);reply=local_answer(intent,outputs);grounded=bool(citations)
-    if external and status=='available' and (not provenance(outputs) or settings().max_iterations<3):status='local_evidence'
+    citations=citations_for(outputs,session_id)
+    reply=local_answer(intent,outputs,contract_order=contract_order)
+    grounded=bool(citations)
+    if external and status=='available' and (contract_order or not grounded or not provenance(outputs) or settings().max_iterations<3):status='local_evidence'
     if external and status=='available' and provenance(outputs):
         evidence=model_evidence(outputs)
         try:
             answer=provider.structured([{'role':'system','content':ANSWER_PROMPT},{'role':'user','content':json.dumps({'question':body.message,'evidence':evidence,'citations':citations},default=str)}],GroundedAnswer,context).value
-            if validate_answer(answer,citations,evidence):
+            if answer.insufficient_evidence:status='local_evidence'
+            elif validate_answer(answer,citations,evidence):
                 reply=display_answer(answer.answer);followups=answer.suggested_followups;grounded=not answer.insufficient_evidence
                 citations=[c for c in citations if c['id'] in answer.citation_ids]
             else:status='invalid_answer_local_fallback'
@@ -186,7 +241,8 @@ def _compute(factory,body,actor,payload,session_id):
     return state,reply,intent,'knowledge',citations,[o['tool'] for o in outputs],grounded,followups,status,False
 
 def respond(factory,lock,body,actor):
-    session_id,turn_id,snapshot,cached=_reserve(factory,lock,body,actor)
+    scope,decision=_chat_scope(body,actor)
+    session_id,turn_id,snapshot,cached=_reserve(factory,lock,body,actor,scope,decision)
     if cached is not None:return cached
     try:
         state,reply,intent,mode,citations,tools,grounded,followups,status,confirm=_compute(factory,body,actor,snapshot,session_id)
@@ -194,6 +250,7 @@ def respond(factory,lock,body,actor):
             authorize_actor(session,actor)
             record=session.scalar(select(Chat).where(Chat.id==session_id).with_for_update());payload=deepcopy(record.payload)
             turn=session.get(ChatTurn,turn_id)
+            authorize_chat(payload,actor)
             if payload.get('active_turn')!=turn_id or payload.get('revision',0)!=turn.revision or time.time()>turn.expires_at:raise HTTPException(409,'Chat changed or turn expired; retrieve the current session')
             result=None
             if confirm:
@@ -203,7 +260,10 @@ def respond(factory,lock,body,actor):
                 row={'pr_no':f'PR-CHAT-{session_id[-12:].upper()}-{submission:04d}','pr_line':'1','created_at':datetime.now(ZoneInfo('Asia/Kolkata')).replace(tzinfo=None).isoformat(timespec='seconds'),'requester':str(actor),'department':'Chat intake','plant':state['plant'],'item_code':'' if state['item_code']=='NEW' else state['item_code'],'description':specification_description(item.get('description',state.get('description','')),state.get('technical_specifications',{})),'quantity':state['quantity'],'uom':state['uom'],'estimated_unit_price':state.get('estimated_unit_price',''),'need_by_date':state['need_by_date'],'urgency':state['urgency']}
                 result=execute_run(session,[row],None,actor)
                 if result['issues']:reply='Request validation failed. Correct the draft before confirming again.'
-                else:reply='PR created. '+result['rows'][0]['reason'];state={};payload['submission_count']=submission
+                else:
+                    reply='PR created and submitted for review.' if scope=='intake' else 'PR created. '+result['rows'][0]['reason']
+                    state={};payload['submission_count']=submission
+                result=visible_run(result,actor)
             messages=[{'role':'user','content':body.message,'timestamp':now()},{'role':'assistant','content':reply,'timestamp':now(),'citations':citations,'grounded':grounded,'mode':mode}]
             payload['messages'].extend(messages)
             payload.update(state=state,mode=mode,revision=turn.revision+1,active_turn=None,lease_until=0)

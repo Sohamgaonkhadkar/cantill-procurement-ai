@@ -1,14 +1,26 @@
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import BatchLab from "./BatchLab";
 import RequestStudio from "./RequestStudio";
 
 export default function IntakeWorkspace() {
   const [params] = useSearchParams();
   const location = useLocation();
-  const upload =
-    location.pathname === "/batch-lab" ||
-    params.get("view") === "upload" ||
-    params.has("run_id");
+  if (location.pathname === "/batch-lab") {
+    const uploadParams = new URLSearchParams(params);
+    uploadParams.set("view", "upload");
+    return (
+      <Navigate
+        to={{
+          pathname: "/request-studio",
+          search: uploadParams.toString(),
+          hash: location.hash,
+        }}
+        state={location.state}
+        replace
+      />
+    );
+  }
+  const upload = params.get("view") === "upload" || params.has("run_id");
   const run = params.get("run_id");
   const uploadPath =
     "/request-studio?view=upload" +

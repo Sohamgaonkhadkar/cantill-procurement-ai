@@ -49,6 +49,25 @@ def policy_text(policy,as_of_date):
     lines.append('A recommendation does not place an order. An authorized buyer must approve the purchasing action.')
     return '\n\n'.join(lines)
 
+def contract_order_policy_text(policy, as_of_date):
+    version = f"Policy {policy['version']} (checked for {as_of_date})"
+    rules = sorted((r for r in policy['rules'] if r['route'] == 'CONTRACT_PO'),
+                   key=lambda rule: rule['priority'])
+    if not rules:
+        return f"{version} has no contract purchase order rule."
+
+    lines = [f"{version} selects a contract-based purchase order when one of these rules is the first matching rule:"]
+    lines.extend(f"- Rule {rule['id']} requires {condition_text(rule['when'])}." for rule in rules)
+    lines.append(
+        "The engine checks for a contract line for the requested item, an active and eligible supplier, "
+        "and a requirement date within the contract's validity. The remaining ceiling must cover the "
+        "grouped quantity at the contract rate after accounting for earlier allocations in the run."
+    )
+    if policy['parameters'].get('contract_requires_delivery_within_validity'):
+        lines.append("This policy also requires all requested delivery dates to fall within the contract's validity.")
+    lines.append("An authorized buyer approves the purchasing action.")
+    return '\n\n'.join(lines)
+
 def passage_text(content):
     marker='Complete condition and resulting route: '
     if marker in content:

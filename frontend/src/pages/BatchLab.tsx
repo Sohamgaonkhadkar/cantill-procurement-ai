@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type RunResponse } from "@/api";
 import type { IntakeDraft } from "@/api/generated";
 import { usePolicies } from "@/api/hooks";
+import { useAuth } from "@/auth";
 import {
   Page,
   RunPicker,
@@ -47,6 +48,8 @@ export const OUTPUT_HEADERS = [
   "reason",
 ];
 export default function BatchLab() {
+  const { identity } = useAuth();
+  const requester = identity?.role === "requester";
   const selection = useRunSelection();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -265,41 +268,50 @@ export default function BatchLab() {
               Extract items
             </Button>
           </details>
-          <label className="field">
-            Processing mode
-            <select
-              aria-label="Batch processing mode"
-              value={policyMode}
-              onChange={(e) =>
-                setPolicyMode(e.target.value as "pinned" | "calendar")
-              }
-            >
-              <option value="pinned">Historical: pin selected policy</option>
-              <option value="calendar">
-                Run 2: dated calendar through selected amendment
-              </option>
-            </select>
-          </label>
-          <p className="text-sm text-lavender">
-            Calendar mode keeps earlier effective policies for older PRs. Pinned
-            mode never applies a policy before its effective date. Choose
-            automatic dated selection to use the full active calendar.
-          </p>
-          <label className="field">
-            Policy version
-            <select
-              aria-label="Batch policy version"
-              value={version}
-              onChange={(e) => setVersion(e.target.value)}
-            >
-              <option value="">Automatic dated selection</option>
-              {policies.data?.items
-                .filter((p) => p.status !== "draft" && p.status !== "approved")
-                .map((p) => (
-                  <option key={p.version}>{p.version}</option>
-                ))}
-            </select>
-          </label>
+          {!requester ? (
+            <>
+              <label className="field">
+                Processing mode
+                <select
+                  aria-label="Batch processing mode"
+                  value={policyMode}
+                  onChange={(e) =>
+                    setPolicyMode(e.target.value as "pinned" | "calendar")
+                  }
+                >
+                  <option value="pinned">
+                    Historical: pin selected policy
+                  </option>
+                  <option value="calendar">
+                    Run 2: dated calendar through selected amendment
+                  </option>
+                </select>
+              </label>
+              <p className="text-sm text-lavender">
+                Calendar mode keeps earlier effective policies for older PRs.
+                Pinned mode never applies a policy before its effective date.
+                Choose automatic dated selection to use the full active
+                calendar.
+              </p>
+              <label className="field">
+                Policy version
+                <select
+                  aria-label="Batch policy version"
+                  value={version}
+                  onChange={(e) => setVersion(e.target.value)}
+                >
+                  <option value="">Automatic dated selection</option>
+                  {policies.data?.items
+                    .filter(
+                      (p) => p.status !== "draft" && p.status !== "approved",
+                    )
+                    .map((p) => (
+                      <option key={p.version}>{p.version}</option>
+                    ))}
+                </select>
+              </label>
+            </>
+          ) : null}
           {!draft ? (
             <Button
               variant="lime"
@@ -515,14 +527,16 @@ export default function BatchLab() {
               busy={download.isPending}
               onClick={() => download.mutate(run.id)}
             >
-              Export exact CSV
+              {requester ? "Export request results" : "Export exact CSV"}
             </Button>
-            <Button
-              busy={replay.isPending}
-              onClick={() => replay.mutate(run.id)}
-            >
-              Replay snapshot
-            </Button>
+            {!requester ? (
+              <Button
+                busy={replay.isPending}
+                onClick={() => replay.mutate(run.id)}
+              >
+                Replay snapshot
+              </Button>
+            ) : null}
           </div>
           {download.error ? <ErrorBlock error={download.error} /> : null}
           {replay.error ? (
@@ -589,52 +603,62 @@ export default function BatchLab() {
               Next lines
             </Button>
           </div>
-          <Json
-            value={{
-              input_hash: run.input_hash,
-              output_hash: run.output_hash,
-              data_hash: run.data_hash,
-              policy_hash: run.policy_hash,
-            }}
-            label="Snapshot hashes"
-          />
+          {!requester ? (
+            <Json
+              value={{
+                input_hash: run.input_hash,
+                output_hash: run.output_hash,
+                data_hash: run.data_hash,
+                policy_hash: run.policy_hash,
+              }}
+              label="Snapshot hashes"
+            />
+          ) : null}
           <details>
-            <summary>Requirements and decision traces</summary>
+            <summary>
+              {requester
+                ? "Request outcomes"
+                : "Requirements and decision traces"}
+            </summary>
             <RequirementsTable items={run.requirements} runId={run.id} />
           </details>
-          <section className="surface-dark p-5">
-            <h2 className="font-display text-xl">Before / after comparison</h2>
-            <label className="field">
-              Compare with run ID
-              <input
-                aria-label="Compare with run ID"
-                value={other}
-                onChange={(e) => setOther(e.target.value)}
-                placeholder="RUN-…"
-              />
-            </label>
-            <Button
-              disabled={!other || other === run.id}
-              busy={comparison.isPending}
-              onClick={() => comparison.mutate()}
-            >
-              Compare runs
-            </Button>
-            {comparison.error ? (
-              <ErrorBlock error={comparison.error} />
-            ) : comparison.data ? (
-              <>
-                <p className="mt-4" role="status">
-                  {comparison.data.affected_lines} affected lines ·{" "}
-                  {comparison.data.explanation_changes} explanation changes
-                </p>
-                <Json
-                  value={comparison.data.changes}
-                  label="Exact before / after values"
+          {!requester ? (
+            <section className="surface-dark p-5">
+              <h2 className="font-display text-xl">
+                Before / after comparison
+              </h2>
+              <label className="field">
+                Compare with run ID
+                <input
+                  aria-label="Compare with run ID"
+                  value={other}
+                  onChange={(e) => setOther(e.target.value)}
+                  placeholder="RUN-…"
                 />
-              </>
-            ) : null}
-          </section>
+              </label>
+              <Button
+                disabled={!other || other === run.id}
+                busy={comparison.isPending}
+                onClick={() => comparison.mutate()}
+              >
+                Compare runs
+              </Button>
+              {comparison.error ? (
+                <ErrorBlock error={comparison.error} />
+              ) : comparison.data ? (
+                <>
+                  <p className="mt-4" role="status">
+                    {comparison.data.affected_lines} affected lines ·{" "}
+                    {comparison.data.explanation_changes} explanation changes
+                  </p>
+                  <Json
+                    value={comparison.data.changes}
+                    label="Exact before / after values"
+                  />
+                </>
+              ) : null}
+            </section>
+          ) : null}
         </>
       )}
     </Page>

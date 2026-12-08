@@ -63,7 +63,7 @@ class ValuationEvidence(Schema):
     reference:str
     quantity:str
     exact_value:str
-    lookback_days:int
+    lookback_days:int|None
 class ContractEvidence(Schema):
     contract_id:str
     supplier_id:str

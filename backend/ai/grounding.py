@@ -6,7 +6,7 @@ from ..domain import digest
 from ..workspace import isolated_demo
 from .schemas import Citation
 from .safety import ExternalContext
-from .presentation import policy_text,passage_text
+from .presentation import policy_text,passage_text,contract_order_policy_text
 
 def display_answer(text):
     # Source cards retain validated IDs; conversational prose uses their titles.
@@ -96,12 +96,13 @@ def citations_for(outputs,session_id):
         sources.append(Citation(id=source_id,title=title,source_type='live_record',source_id=source_id,policy_version=policy.get('version') or result.get('policy_version'),clause=None,page=None,effective_date=policy.get('effective_date'),content_hash=output['source_hash'],excerpt=json.dumps(result,default=str)[:1800],href='/api/chat/sessions/'+session_id+'/sources/'+source_id).model_dump())
     return list({source['id']:source for source in sources}.values())
 
-def local_answer(intent,outputs):
+def local_answer(intent,outputs,*,contract_order=False,decision_question=None):
     """Useful evidence display when external synthesis is disabled/unavailable."""
     if not outputs:return 'I do not have enough authorized evidence to answer that. Specify an item, contract, policy version, or both the run ID and requirement ID.'
     result=outputs[0]['result'];name=outputs[0]['tool']
     if name=='get_active_policy':
         p=result['policy']
+        if contract_order:return contract_order_policy_text(p,result['as_of_date'])
         return policy_text(p,result['as_of_date'])
     if result.get('matches'):
         passages=[passage_text(entry['content']) for entry in result['matches']]
@@ -114,7 +115,21 @@ def local_answer(intent,outputs):
         s=result['supplier'];return f"Supplier {s['supplier_id']} ({s['name']}) is {s['status']}. Supplier selection must still satisfy the effective policy; status alone does not authorize a purchase."
     if name=='get_preferred_suppliers':return f"The backend returned {len(result['suppliers'])} eligible ranked supplier relationships for {result['item_code']} as of {result['as_of_date']}. The scores and price references below are the actual calculation results."
     if name in {'get_decision_evidence','get_purchase_request'}:
-        r=result['requirement'];return f"Requirement {r['id']} was recommended as {r['route']} under policy {r['policy_version']}: {r['reason']} Its approval status is {r['approval_status']}. Inspect the evidence below for the exact grouping, value, contract evaluation and supplier selection."
+        r=result['requirement']
+        summary=f"Requirement {r['id']} was recommended as {r['route']} under policy {r['policy_version']}. {r['reason']} Its approval status is {r['approval_status']}."
+        if decision_question is not None:
+            evidence=r['evidence']
+            if 'contract' in decision_question.casefold():
+                contracts=evidence['contracts']
+                if not contracts:
+                    return summary + ' The run found no contract line for the resolved item.'
+                notes=[f"{c['contract_id']} ({c['supplier_id']}) was {'usable' if c['usable'] else 'rejected'}"
+                       + (f" because of {c['rejection'].lower()}" if c.get('rejection') else "") + "."
+                       for c in contracts[:5]]
+                return summary + ' ' + ' '.join(notes)
+            valuation=evidence['valuation']
+            return summary + f" The stored group valuation was INR {valuation['exact_value']} for {valuation['quantity']} units."
+        return summary + " Inspect the evidence below for the exact grouping, value, contract evaluation and supplier selection."
     if name=='compare_policy_versions':return f"There are {len(result['changes'])} structured changes between {result['version_a']} ({result['status_a']}) and {result['version_b']} ({result['status_b']}). These are configuration differences; a draft is not an enforced policy."
     if name=='search_catalog_items':return 'These are the catalog matcher’s actual candidates. Incomplete technical specifications require clarification before an exact item can be selected.'
     if name=='get_master_item':return 'This is the authoritative catalog specification and unit. Confirm that its technical details match what you need.'

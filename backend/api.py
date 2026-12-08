@@ -30,6 +30,7 @@ from .investigations.routes import install as install_investigations
 from .investigations.workflow import check_approval as check_investigation_approval, lock_purchase_review
 from .language import interpret
 from .chat import parse_message
+from .request_views import visible_requirement,visible_run
 from .workspace import workspace_mode,isolated_demo,WrongWorkspaceError,assert_demo_rows,assert_demo_text,hosted_portfolio_requested
 from .security import portfolio_role_passwords,public_passwords
 from .investigations.fixtures import enabled as portfolio_enabled
@@ -158,6 +159,9 @@ class ChatBody(Body):
     expected_revision:int|None=Field(None,ge=0)
     action:Literal['message','confirm','cancel']='message'
     demo_data_acknowledged:bool=False
+    scope:Literal['intake','policy','decision']|None=None
+    run_id:str|None=Field(None,max_length=100)
+    requirement_id:str|None=Field(None,max_length=160)
 class ContractBody(Body):
     contract:dict
     reason:str=Field(min_length=5,max_length=2000)
@@ -296,6 +300,7 @@ def masters(actor=Depends(user)):
 
 @app.post('/api/process-batch',tags=['Batch Lab'],response_model=RunResponse)
 async def batch(file:UploadFile=File(...),policy_version:str|None=Form(None),policy_mode:Literal['pinned','calendar']=Form('pinned'),actor=Depends(user)):
+    if policy_version:require(actor,'buyer','admin')
     await run_in_threadpool(consume_rate_limit,actor,'batch',60)
     raw=await content(file,{'.csv'})
     if len(raw)>4_000_000:raise HTTPException(413,'Maximum batch CSV size is 4,000,000 bytes; keep the complete business batch together')
@@ -306,7 +311,8 @@ async def batch(file:UploadFile=File(...),policy_version:str|None=Form(None),pol
         if isolated_demo():assert_demo_rows(rows)
         if role_of(actor)=='requester':
             for row in rows: row['requester']=str(actor)
-        with Session.begin() as s:return execute_run(s,rows,policy_version or None,actor,policy_mode=policy_mode)
+        with Session.begin() as s:
+            return visible_run(execute_run(s,rows,policy_version or None,actor,policy_mode=policy_mode),actor)
     return await run_in_threadpool(execute)
 
 @app.post('/api/intake/extract',tags=['Request Studio'],response_model=IntakeDraft)
@@ -337,6 +343,7 @@ def draft_intake_text(body:IntakeText,actor=Depends(user)):
 
 @app.post('/api/intake/process',tags=['Request Studio'],response_model=RunResponse)
 def process_intake(body:IntakeProcess,actor=Depends(user)):
+    if body.policy_version:require(actor,'buyer','admin')
     consume_rate_limit(actor,'batch',60)
     if any(set(row)!=set(INPUT_COLUMNS) for row in body.rows):
         raise ValueError('Every reviewed row must use the canonical request columns')
@@ -354,7 +361,7 @@ def process_intake(body:IntakeProcess,actor=Depends(user)):
         run=execute_run(s,rows,body.policy_version,actor,data=data,policy_mode=body.policy_mode)
         if run['issues']:
             raise ValueError(f"Review {run['issues'][0]['pr_no']}: {'; '.join(run['issues'][0]['errors'])}")
-        return run
+        return visible_run(run,actor)
 
 
 async def demo_result(file):
@@ -382,7 +389,7 @@ def runs(offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100),actor=Depends(
     with Session() as s: return database_page(s,run_query(actor).order_by(Run.created_at.desc(),Run.id),offset,limit,lambda r:compact_run(r.payload))
 @app.get('/api/runs/{run_id}',tags=['Batch Lab'],response_model=RunResponse)
 def run_detail(run_id:str,actor=Depends(user)):
-    with Session() as s: return accessible_run(s,run_id,actor).payload
+    with Session() as s: return visible_run(accessible_run(s,run_id,actor).payload,actor)
 @app.get('/api/runs/{run_id}/master-snapshot',tags=['Batch Lab'],response_model=dict)
 def run_master_snapshot(run_id:str,actor=Depends(user)):
     require(actor,'admin','buyer')
@@ -391,15 +398,18 @@ def run_master_snapshot(run_id:str,actor=Depends(user)):
         return get(s,Dataset,run.payload['data_hash']).payload
 @app.get('/api/runs/{run_id}/export.csv',tags=['Batch Lab'],response_class=Response,responses={200:{'content':{'text/csv':{'schema':{'type':'string'}}}}})
 def run_export(run_id:str,actor=Depends(user)):
-    with Session() as s: return Response(csv_bytes(accessible_run(s,run_id,actor).payload['rows']),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{run_id}.csv"'})
+    with Session() as s: return Response(csv_bytes(visible_run(accessible_run(s,run_id,actor).payload,actor)['rows']),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{run_id}.csv"'})
 @app.post('/api/runs/{run_id}/replay',tags=['Batch Lab'])
 def replay(run_id:str,actor=Depends(user)):
     with Session() as s:
-        old=accessible_run(s,run_id,actor).payload; snapshot=get(s,Dataset,old['data_hash']).payload
+        old=accessible_run(s,run_id,actor).payload
+        require(actor,'buyer','admin')
+        snapshot=get(s,Dataset,old['data_hash']).payload
         result=process(old['input'],Data(**snapshot),old['policy_snapshots'],old['explicit_policy'])
         return {'run_id':run_id,'matches':result['output_hash']==old['output_hash'],'output_hash':result['output_hash'],'result':result}
 @app.get('/api/runs/{run_id}/compare/{other_id}',tags=['Batch Lab'],response_model=ComparisonResponse)
 def compare(run_id:str,other_id:str,actor=Depends(user)):
+    require(actor,'buyer','admin')
     with Session() as s: return comparison(accessible_run(s,run_id,actor).payload,accessible_run(s,other_id,actor).payload)
 
 @app.get('/api/requirements',tags=['Buyer Inbox'],response_model=Page)
@@ -424,19 +434,21 @@ def requirements(run_id:str|None=None,route:str|None=None,status:str|None=None,s
             stmt=stmt.order_by(RequirementRecord.payload['need_by_date'].as_string(),RequirementRecord.id)
         else:
             stmt=stmt.order_by(RequirementRecord.payload['created_at'].as_string(),RequirementRecord.id)
-        return database_page(s,stmt,offset,limit,lambda r:dict(r.payload,record_id=r.id,run_id=r.run_id))
+        return database_page(s,stmt,offset,limit,lambda r:dict(visible_requirement(r.payload,actor),record_id=r.id,run_id=r.run_id))
 @app.get('/api/requirements/{requirement_id}',tags=['Decision Trace'],response_model=RequirementResponse)
 def requirement_detail(requirement_id:str,run_id:str,actor=Depends(user)):
     with Session() as s:
         accessible_run(s,run_id,actor)
         r=get(s,RequirementRecord,run_id+':'+requirement_id)
-        return dict(r.payload,record_id=r.id,run_id=run_id)
+        return dict(visible_requirement(r.payload,actor),record_id=r.id,run_id=run_id)
 
 @app.get('/api/policy-schema',tags=['Policy Studio'])
 def policy_schema(actor=Depends(user)):
+    require(actor,'buyer','admin')
     return {'facts':{k:v.__name__ for k,v in FACTS.items()},'operators':sorted(OPS),'boolean_operators':['all','any','not'],'routes':sorted(ROUTES),'example':initial_policy()}
 @app.get('/api/policies',tags=['Policy Studio'])
 def list_policies(actor=Depends(user)):
+    require(actor,'buyer','admin')
     with Session() as s: return {'items':[{**r.payload,'status':r.status,'id':r.id} for r in s.scalars(select(Policy))]}
 def policy_content_hash(policy):
     definition=PolicyDefinition.model_validate(policy).model_dump(by_alias=True)
@@ -546,6 +558,7 @@ def approve_policy(policy_id:str,body:Note,actor=Depends(user)):
         return {**p.payload,'id':p.id,'status':p.status}
 @app.get('/api/policies/{policy_id}/precedence',tags=['Policy Studio'])
 def policy_precedence(policy_id:str,actor=Depends(user)):
+    require(actor,'buyer','admin')
     from .precedence import analyze
     with Session() as s:
         p=get(s,Policy,policy_id);base=get(s,Policy,p.payload.get('governance',{}).get('base_version','5.0'))
@@ -600,6 +613,7 @@ def preview_policy(body:PolicyBody,actor=Depends(user)):
 
 @app.get('/api/preferred-suppliers',tags=['Supplier Intelligence'],response_model=Page)
 def preferred_suppliers(as_of:date,item_code:str|None=None,policy_version:str|None=None,offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=500),actor=Depends(user)):
+    if policy_version:require(actor,'buyer','admin')
     with Session() as s:
         d=current_data(s); p=select_policy(policies(s),as_of,policy_version)
         if item_code and item_code not in d.items: raise HTTPException(404,'Unknown item')
@@ -609,6 +623,7 @@ def preferred_suppliers(as_of:date,item_code:str|None=None,policy_version:str|No
         return {**page(rows,offset,limit),'as_of':as_of.isoformat(),'policy_version':p['version']}
 @app.get('/api/preferred-suppliers/export.csv',tags=['Supplier Intelligence'],response_class=Response,responses={200:{'content':{'text/csv':{'schema':{'type':'string'}}}}})
 def preferred_export(as_of:date,policy_version:str|None=None,actor=Depends(user)):
+    if policy_version:require(actor,'buyer','admin')
     with Session() as s:
         d=current_data(s); p=select_policy(policies(s),as_of,policy_version); rows=[]
         for item in sorted(d.items):
@@ -801,7 +816,7 @@ def chat_message(body:ChatBody,actor=Depends(user)):
     consume_rate_limit(actor,'chat',120)
     from .ai.config import settings
     with Session() as s:
-        use_coordinator = settings().enabled or settings().rag_enabled or portfolio_enabled(s)
+        use_coordinator = body.scope is not None or role_of(actor)=='requester' or settings().enabled or settings().rag_enabled or portfolio_enabled(s)
     if use_coordinator:
         from .ai.coordinator import respond
         return respond(Session,mutation_lock,body,actor)
@@ -836,9 +851,10 @@ def chat_message(body:ChatBody,actor=Depends(user)):
         return {'session_id':session_id,'message':reply,'state':payload['state'],'alternatives':payload['state'].get('alternatives',[]),'run':result,'messages':payload['messages']}
 @app.get('/api/chat/sessions/{session_id}',tags=['Request Desk'])
 def chat_session(session_id:str,actor=Depends(user)):
+    from .ai.coordinator import authorize_chat
     with Session() as s:
         r=get(s,Chat,session_id)
-        if r.payload['actor']!=actor: raise HTTPException(403,'This session belongs to another actor')
+        authorize_chat(r.payload,actor)
         return {'session_id':session_id,**r.payload}
 
 from .ai.routes import install as install_knowledge_routes

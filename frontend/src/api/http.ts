@@ -229,6 +229,9 @@ export const api = {
       expected_revision?: number;
       action?: "message" | "confirm" | "cancel";
       demo_data_acknowledged?: boolean;
+      scope?: "intake" | "policy" | "decision";
+      run_id?: string;
+      requirement_id?: string;
     } = {},
   ) =>
     call(

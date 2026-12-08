@@ -12,6 +12,8 @@ import {
 import { ErrorBlock, LoadingBlock } from "@/components/ui";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
 import { InvestigateRequirement } from "@/components/InvestigateRequirement";
+import { ReviewAssistant } from "@/components/ReviewAssistant";
+import { Link } from "react-router-dom";
 export default function BuyerInbox() {
   const selection = useRunSelection(true);
   const [paging, setPaging] = useState({ runId: "", offset: 0 });
@@ -47,6 +49,12 @@ export default function BuyerInbox() {
       lede="Review pending requirements across processing runs or narrow the queue to a specific run."
     >
       <RunPicker selection={selection} />
+      <Link
+        to="/policy-reactor#policy-assistant"
+        className="text-mint underline"
+      >
+        Ask about procurement policy
+      </Link>
       <div className="toolbar">
         <label className="field">
           Status
@@ -140,6 +148,11 @@ export default function BuyerInbox() {
             <ErrorBlock error={detail.error} />
           ) : detail.data ? (
             <div key={reviewRun + detail.data.id} className="space-y-4">
+              <ReviewAssistant
+                scope="decision"
+                runId={reviewRun}
+                requirementId={detail.data.id}
+              />
               <InvestigateRequirement
                 requirement={detail.data}
                 runId={reviewRun}

@@ -68,24 +68,26 @@ export default function SupplierConstellation() {
             }}
           />
         </label>
-        <label className="field">
-          Ranking policy
-          <select
+        {policies.data?.items.length ? (
+          <label className="field">
+            Ranking policy
+            <select
               aria-label="Supplier ranking policy"
-            value={version}
-            onChange={(e) => {
-              setVersion(e.target.value);
-              setOffset(0);
-            }}
-          >
-            <option value="">Automatic dated policy</option>
-            {policies.data?.items
-              .filter((p) => ["active", "superseded"].includes(p.status))
-              .map((p) => (
-                <option key={p.version}>{p.version}</option>
-              ))}
-          </select>
-        </label>
+              value={version}
+              onChange={(e) => {
+                setVersion(e.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">Automatic dated policy</option>
+              {policies.data?.items
+                .filter((p) => ["active", "superseded"].includes(p.status))
+                .map((p) => (
+                  <option key={p.version}>{p.version}</option>
+                ))}
+            </select>
+          </label>
+        ) : null}
         <Button busy={download.isPending} onClick={() => download.mutate()}>
           Export preferred CSV
         </Button>
