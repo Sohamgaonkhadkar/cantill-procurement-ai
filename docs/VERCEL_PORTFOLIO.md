@@ -46,10 +46,10 @@ A local Vercel build or a successful Cloud preview does not establish a hosted d
 
 On 7 December 2026, Vercel promoted commit `1be4d62180d96a77bb23fc3e2a41db78960a9255` from deployment `dpl_67rwLVGjhMsdM7kLXUQQ1MnsCieV`. Hosting uses a distinct Neon resource and role, with TLS and required channel binding. Public health and OpenAPI checks confirmed the portfolio profile and the intake, investigation and quotation endpoints. Private buyer sign-in and the INR 576,000 valve RFQ passed on both the staged candidate and the public production domain.
 
-The prior assessment deployment `dpl_BmTTVozVzX1v4Ls8QGEWpdL572a6` is retained as the rollback target. [Production site](https://corvo-procurement.vercel.app/)
+The prior assessment deployment `dpl_BmTTVozVzX1v4Ls8QGEWpdL572a6` is retained as the rollback target. [Current portfolio on Render](https://corvo-portfolio-soham-3n67.onrender.com/)
 
 The GitHub portfolio branch can advance independently of production. The Vercel project was verified as disconnected from GitHub during the completion review. The expanded seed rejects hosted execution. A future deployment requires separate authorization and an isolated, reviewed hosting strategy for the desired data.
 
 The requester autofill update was published in deployment `dpl_mmCe1UqYgC9Szs5nkki9nS4PHuNW`. The expanded Banyan Forge data and Policy Reactor changes are available on the GitHub portfolio branch.
 
-On 8 December 2026, deployment `dpl_4W58aS5eVYz6rinHcMTwvEzJg7Ks` added the Buyer and Admin demo link to the production sign-in page. The isolated demo fills both public role passwords automatically. The production auth endpoint still exposes only its fictional Requester credentials. [Portfolio sign-in](https://corvo-procurement.vercel.app/) · [Isolated demo sign-in](https://corvo-procurement-demo.vercel.app/)
+On 8 December 2026, deployment `dpl_4W58aS5eVYz6rinHcMTwvEzJg7Ks` linked to a separate Buyer and Admin demo. The [current Render sign-in](https://corvo-portfolio-soham-3n67.onrender.com/) offers the fictional Requester role. Buyer and Admin require separate access.

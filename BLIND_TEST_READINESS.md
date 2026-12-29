@@ -8,7 +8,9 @@ Reviewed **18 November 2026** against the original brief, Procurement Policy v5.
 
 ## Release and evaluator access
 
-The repository is public: [Sohamgaonkhadkar/cantill-procurement-ai](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai). Production is [Corvo](https://corvo-procurement.vercel.app), with a public [health endpoint](https://corvo-procurement.vercel.app/health). The release is gated on matching the complete GitHub commit with both existing Vercel deployments; exact full SHAs are recorded in the release report and deployment metadata.
+[Source repository](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai) · [Corvo on Render](https://corvo-portfolio-soham-3n67.onrender.com/) · [Health check](https://corvo-portfolio-soham-3n67.onrender.com/health)
+
+The checks below cover the earlier Vercel assessment release. The current public demo uses fictional data and provides Requester access.
 
 A fresh unauthenticated Chromium context reached the application's own login without Vercel authentication. The private evaluator identity authenticated with **admin role / evaluation scope**, reached all eleven screens and downloaded an authenticated decision CSV. Its identity-administration and bulk-import requests returned **403**; anonymous CSV access returned **401**. No deployment-protection or access-control changes were necessary. Private credential delivery is not established by a prepared file or automated access test. No separate credential-email requirement is claimed; share access through an approved channel if requested. The URL-only submission form does not carry passwords. Public built-in accounts remain fictional-demo identities.
 

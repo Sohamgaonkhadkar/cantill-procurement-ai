@@ -274,10 +274,10 @@ export function Login() {
               <strong>Portfolio workspace · fictional data</strong>
               {!options.data?.submission_access ? (
                 <p>
-                  <a href="https://corvo-procurement-demo.vercel.app/">
-                    Open the Buyer and Admin demo ↗
+                  <a href="https://corvo-portfolio-soham-3n67.onrender.com/">
+                    Open the public Requester demo ↗
                   </a>
-                  {" "}Choose a controlled role there to show its public demo password.
+                  {" "}Buyer and Admin require separate access.
                 </p>
               ) : null}
             </div>
@@ -288,8 +288,8 @@ export function Login() {
                 Select a controlled role below. Its public demo password fills
                 automatically. Changes stay in this separate workspace.
               </p>
-              <a href="https://corvo-procurement.vercel.app">
-                Return to the private live workspace ↗
+              <a href="https://corvo-portfolio-soham-3n67.onrender.com/">
+                Open the public Requester demo ↗
               </a>
             </div>
           ) : options.data?.demo_url ? (
