@@ -1,0 +1,71 @@
+# syntax=docker/dockerfile:1.7
+# Free, disposable demo for Render. Uses the hosted portfolio's role checks.
+FROM node:24-slim AS frontend-build
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --include=dev --ignore-scripts
+COPY frontend ./
+ENV VITE_PORTFOLIO_INVESTIGATIONS=true
+RUN npm run build
+
+FROM python:3.12-slim-bookworm
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-common \
+    && echo 'create_main_cluster = false' >> /etc/postgresql-common/createcluster.conf \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       postgresql-15 postgresql-client-15 openssl util-linux tini \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY requirements.txt requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock
+COPY backend backend
+COPY migrations migrations
+COPY scripts scripts
+COPY portfolio portfolio
+COPY alembic.ini .
+COPY --from=frontend-build /frontend/dist frontend/dist
+RUN useradd --create-home corvo && install -d -o corvo -g corvo -m 700 /app/.private
+COPY --chmod=0755 <<'RUN_DEMO' /usr/local/bin/launch-demo
+#!/bin/sh
+# Reset the public portfolio to fictional seed data at every container start.
+# PostgreSQL is private to this container. No hosted database credentials are used.
+set -eu
+umask 077
+export PATH="/usr/lib/postgresql/15/bin:$PATH"
+work="$(mktemp -d /tmp/corvo.XXXXXXXX)"
+chown postgres:postgres "$work"
+aspg() { runuser -u postgres -- "$@"; }
+aspg initdb -D "$work/pg" --locale=C.UTF-8 --encoding=UTF8 --auth-local=peer --auth-host=scram-sha-256 >/dev/null
+aspg openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=localhost -days 365 -keyout "$work/pg/server.key" -out "$work/pg/server.crt" 2>/dev/null
+aspg chmod 600 "$work/pg/server.key"
+aspg pg_ctl -D "$work/pg" -l "$work/postgres.log" -o "-k $work -h 127.0.0.1 -c ssl=on -c shared_buffers=16MB -c max_connections=12 -c jit=off" -w start
+trap 'aspg pg_ctl -D "$work/pg" -m fast -w stop >/dev/null || true' EXIT
+pw="$(openssl rand -hex 32)"
+aspg psql -X -h "$work" -d postgres -v ON_ERROR_STOP=1 <<SQL
+CREATE ROLE corvo_portfolio_app LOGIN PASSWORD '$pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE DATABASE corvo_portfolio;
+REVOKE ALL ON DATABASE corvo_portfolio FROM PUBLIC;
+GRANT CONNECT ON DATABASE corvo_portfolio TO corvo_portfolio_app;
+\connect corvo_portfolio
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+CREATE SCHEMA corvo_portfolio AUTHORIZATION corvo_portfolio_app;
+SQL
+export DATABASE_URL="postgresql+psycopg://corvo_portfolio_app:$pw@127.0.0.1:5432/corvo_portfolio?sslmode=require&options=-csearch_path%3Dcorvo_portfolio"
+unset pw
+export SESSION_SECRET="$(openssl rand -hex 40)"
+export ADMIN_PASSWORD="$(openssl rand -hex 24)"
+export BUYER_PASSWORD="$(openssl rand -hex 24)"
+export REQUESTER_PASSWORD="$(openssl rand -hex 24)"
+export WORKSPACE_MODE=portfolio CORVO_PORTFOLIO_ENABLED=true CORVO_PUBLIC_REQUESTER=true
+export DEMO_MODE=false PUBLIC_REGISTRATION=false AI_EXTERNAL_CALLS_ENABLED=false CORVO_PORTFOLIO_OPENAI=false
+export CORS_ORIGINS="${RENDER_EXTERNAL_URL:-http://localhost:10000}"
+export HOME=/home/corvo
+asapp() { setpriv --reuid=corvo --regid=corvo --init-groups --no-new-privs "$@"; }
+asapp python -m portfolio.bootstrap --with-valve
+asapp python -m uvicorn backend.api:app --host 0.0.0.0 --port "${PORT:-10000}" --workers 1 &
+app_pid=$!
+trap 'kill -TERM "$app_pid" 2>/dev/null || true' INT TERM
+wait "$app_pid"
+RUN_DEMO
+EXPOSE 10000
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/launch-demo"]
