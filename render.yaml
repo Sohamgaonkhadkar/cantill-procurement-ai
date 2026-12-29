@@ -1,22 +1,51 @@
-# Optional Docker-host fallback blueprint; not the active Vercel deployment.
-# Requires an external persistent PostgreSQL database and private credentials.
+# Free-tier CV demos. Each service uses only synthetic data or published historical data.
+# No existing deployment database, production credentials or paid resources are needed.
 services:
   - type: web
-    name: corvo-procurement-api
+    name: corvo-portfolio-soham
     runtime: docker
+    plan: free
+    region: singapore
+    branch: deploy/render-portfolio-demo
+    autoDeployTrigger: "off"
     healthCheckPath: /health
+    dockerfilePath: ./Dockerfile.render
+    dockerContext: .
+  - type: web
+    name: urbanflow-ai-soham
+    runtime: python
+    plan: free
+    region: singapore
+    repo: https://github.com/Sohamgaonkhadkar/UrbanFlow-AI-Spatiotemporal-Demand-Forecasting-Platform
+    branch: render-deploy
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r requirements.txt && npm ci --prefix frontend --include=dev && npm run build --prefix frontend
+    startCommand: python -m uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/health
     envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: SESSION_SECRET
-        generateValue: true
-      - key: DEMO_MODE
-        value: "false"
-      - key: ADMIN_PASSWORD
-        sync: false
-      - key: BUYER_PASSWORD
-        sync: false
-      - key: REQUESTER_PASSWORD
-        sync: false
-      - key: CORS_ORIGINS
-        sync: false
+      - key: PYTHON_VERSION
+        value: "3.14.10"
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+  - type: web
+    name: revio-soham
+    runtime: static
+    repo: https://github.com/Sohamgaonkhadkar/REVIO---Intelligent-Decision-Engine-for-Subscription-Revenue
+    branch: render-deploy
+    autoDeployTrigger: "off"
+    rootDir: recoverydesk/apps/web
+    buildCommand: npm ci --include=dev && npm run test:integrity && npm run build
+    staticPublishPath: ./spa
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: VITE_DATA_MODE
+        value: simulation
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
