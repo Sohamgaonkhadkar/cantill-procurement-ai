@@ -262,8 +262,8 @@ export function Login() {
                 Select a controlled role below. Its public demo password fills
                 automatically. Changes stay in this separate workspace.
               </p>
-              <a href="https://corvo-procurement.vercel.app">
-                Return to the private live workspace ↗
+              <a href="https://corvo-portfolio-soham-3n67.onrender.com/">
+                Open the public Requester demo ↗
               </a>
             </div>
           ) : options.data?.demo_url ? (

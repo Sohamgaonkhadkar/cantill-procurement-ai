@@ -6,17 +6,24 @@
 
 A policy-driven procurement platform that converts purchase requests into explainable purchase-order and sourcing recommendations.
 
-**[Live application](https://corvo-procurement.vercel.app) · [API documentation](https://corvo-procurement.vercel.app/docs) · [Architecture](SOLUTION_DESIGN.md) · [Engineering decisions](DECISIONS.md)**
+**[Live demo](https://corvo-portfolio-soham-3n67.onrender.com) · [API documentation](https://corvo-portfolio-soham-3n67.onrender.com/docs) · [Architecture](SOLUTION_DESIGN.md) · [Engineering decisions](DECISIONS.md)**
 
 ![React and TypeScript](https://img.shields.io/badge/React_19-TypeScript_5.9-3178C6?style=flat-square)
 ![FastAPI and PostgreSQL](https://img.shields.io/badge/FastAPI-PostgreSQL-009688?style=flat-square)
-![Vercel](https://img.shields.io/badge/Deployment-Vercel-111111?style=flat-square)
+![Render](https://img.shields.io/badge/Deployment-Render-111111?style=flat-square)
 
 </div>
 
 ## Access the right workspace
 
-The same login page serves two isolated environments:
+Open [Corvo on Render](https://corvo-portfolio-soham-3n67.onrender.com/), keep **Controlled role account → Requester** selected and click **Sign in**. The demo password fills automatically. Open **Request Studio** to explore a purchase request.
+
+Use fictional data only. The demo resets when the service restarts. Buyer and Admin require separate access. Use the assigned private workspace for assessment data and credentials.
+
+<details>
+<summary>Access options for the earlier assessment and local setups</summary>
+
+The following instructions apply to the original assessment environment or a separately configured local setup.
 
 | Access | Select | Data and permissions |
 |---|---|---|
@@ -25,6 +32,8 @@ The same login page serves two isolated environments:
 | Personal fictional account | **Individual account → New here? Create account** | Creates a Requester in the fictional workspace with a password chosen by that user. It grants no assessment access. |
 
 The header and banner identify the data mode. Demo and assessment tokens and signing keys are separate; the demo uses a restricted PostgreSQL role and an isolated schema. Demo changes persist only in the shared fictional workspace. The session token stays in memory; reloading requires sign-in. **Assessment credentials stay private. If reviewers need them, use an approved private channel; no separate credential-email requirement is claimed.**
+
+</details>
 
 ## What Corvo does
 
@@ -54,6 +63,8 @@ Each saved run includes the source lines, item-match evidence, grouping anchors,
 
 ## Evaluator walkthrough
 
+These steps require a local or separately provisioned evaluation workspace.
+
 1. **Sign in.** Choose the built-in Admin for fictional exploration or the privately provisioned Individual assessment account for supplied data.
 2. **Create a request or process a batch.** In Request Studio, inspect the assembled specification before confirming. For evaluation Run 1, upload the complete supplied CSV in Batch Lab and select **Historical: pin selected policy** and **5.0** explicitly. Retain its run ID, input hash and export.
 3. **Inspect the decision.** Use Decision X-Ray and Buyer Inbox to check matching, grouping, valuation, supplier eligibility and approval scope. Invalid input lines remain explicit `NOT_PROCESSED` outcomes.
@@ -73,7 +84,7 @@ For a quick fictional experiment, Batch Lab also has **Try an isolated demo**. T
 | Backend | FastAPI, Pydantic, Python `Decimal`, RapidFuzz and a validated first-match policy DSL |
 | Persistence | PostgreSQL, SQLAlchemy, psycopg and Alembic; immutable run snapshots and transactional commitments |
 | Documents and retrieval | pypdf extraction and local PostgreSQL retrieval; optional Gemini assistance is restricted to fictional/approved public content |
-| Hosting | Vercel with persistent Neon PostgreSQL; Docker Compose for reproducible local operation |
+| Hosting | Render with temporary PostgreSQL for the public demo · Docker Compose for local development |
 
 The backend owns financial arithmetic, matching, grouping, routing, ranking and approvals. Optional demo conversation does not determine purchasing results. Live procurement records and private challenge documents stay local to the application. See [solution design](SOLUTION_DESIGN.md), [DECISIONS](DECISIONS.md) and the honest [AI-tool disclosure](APPROACH.md).
 
@@ -118,11 +129,11 @@ Without `DATABASE_URL`, local Python uses ignored `.private/corvo.db`. For front
 
 Configuration templates are [`.env.example`](.env.example) and [`frontend/.env.example`](frontend/.env.example). `DATABASE_URL` and a stable private `SESSION_SECRET` are required for hosted state. `CORS_ORIGINS` permits explicit cross-origin clients; `VITE_API_BASE_URL` is empty for same-origin hosting. Private credentials and `GEMINI_API_KEY` must never use a `VITE_` prefix. External AI is disabled in the assessment workspace. The application caps batch CSVs at **4,000,000 bytes**; neither that cap nor the 20,000-row parser bound guarantees hosted capacity. Never split a business batch across independent uploads: doing so changes grouping and ceiling allocation.
 
-[`vercel.json`](vercel.json) is the active deployment configuration. [`render.yaml`](render.yaml) is retained only as an optional Docker-host blueprint for a separately supplied persistent database and private environment. No active Render deployment or verified Render-hosted run is claimed.
+The [public portfolio](https://corvo-portfolio-soham-3n67.onrender.com/) runs from [`deploy/render-portfolio-demo`](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai/tree/deploy/render-portfolio-demo). Its [Render configuration](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai/blob/deploy/render-portfolio-demo/render.yaml) and [Dockerfile](https://github.com/Sohamgaonkhadkar/cantill-procurement-ai/blob/deploy/render-portfolio-demo/Dockerfile.render) define the hosted environment. The earlier [Vercel configuration](vercel.json) applies to a separate deployment.
 
 ## API and exact exports
 
-The [interactive API](https://corvo-procurement.vercel.app/docs) and checked-in [OpenAPI specification](openapi.json) define requests and responses. Business endpoints use bearer authentication, stable IDs, pagination and structured errors. Generated frontend schemas are checked for drift.
+The [interactive API](https://corvo-portfolio-soham-3n67.onrender.com/docs) describes the hosted portfolio. The [OpenAPI specification](openapi.json) describes this branch. Business endpoints require bearer authentication and use stable IDs, pagination and structured errors.
 
 Decisions are downloaded from `GET /api/runs/{id}/export.csv`, using the bearer header:
 
