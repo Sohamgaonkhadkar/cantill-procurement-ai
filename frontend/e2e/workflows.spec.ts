@@ -104,6 +104,36 @@ test("hosted portfolio guides visitors to the public Requester account", async (
   }
 });
 
+test("disposable portfolio shows each demo password and clears it for individual sign-in", async ({ page }) => {
+  const roles = ["requester", "buyer", "admin"];
+  await page.route("**/api/auth/options", (route) =>
+    route.fulfill({
+      json: {
+        submission_access: false,
+        registration_enabled: false,
+        workspace_mode: "portfolio",
+        demo_url: null,
+        roles: roles.map((role) => ({ role, password: "fixture-" + role })),
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText(/Choose Requester, Buyer or Admin/)).toBeVisible();
+  await expect(page.getByText(/require separate access/)).toHaveCount(0);
+  const password = page.getByLabel("Password", { exact: true });
+  for (const role of [...roles, "buyer", "requester", "admin"]) {
+    await page.getByLabel("Role", { exact: true }).selectOption(role);
+    await expect(password).toHaveValue("fixture-" + role);
+    await expect(password).toHaveAttribute("type", "text");
+  }
+  const kind = page.getByLabel("Account type", { exact: true });
+  await kind.selectOption("individual");
+  await expect(password).toHaveValue("");
+  await expect(password).toHaveAttribute("type", "password");
+  await kind.selectOption("role");
+  await expect(password).toHaveValue("fixture-admin");
+});
+
 test("blocked entry script shows reload recovery instead of a blank page", async ({
   page,
 }) => {

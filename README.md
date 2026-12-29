@@ -24,11 +24,11 @@ Request Studio combines the conversation and former Batch Lab workflows. Reviewa
 
 ## Access the right workspace
 
-Open [Corvo on Render](https://corvo-portfolio-soham-3n67.onrender.com/), keep **Controlled role account → Requester** selected and click **Sign in**. The demo password fills automatically. Open **Request Studio** to explore a purchase request.
+Open [Corvo on Render](https://corvo-portfolio-soham-3n67.onrender.com/), select **Controlled role account**, choose **Requester**, **Buyer** or **Admin** and click **Sign in**. The demo password updates automatically when you switch roles.
 
-Use fictional data only. The demo resets when the service restarts. Buyer and Admin require separate access. Use the assigned private workspace for assessment data and credentials.
+Use Requester for Request Studio, Buyer for Buyer Inbox and Admin for Policy Reactor. All three roles share fictional data that resets on restart. Demo Admin cannot manage users or replace master data. Keep private information and assessment files out of the demo.
 
-For Buyer and Admin workflows, follow the [local portfolio guide](portfolio/README.md).
+To run the demo locally, follow the [local portfolio guide](portfolio/README.md).
 
 <details>
 <summary>Access options for the earlier assessment and local setups</summary>

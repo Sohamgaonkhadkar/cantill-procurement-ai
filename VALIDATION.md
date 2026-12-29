@@ -174,7 +174,7 @@ Injected database connection failures and pool timeouts return retryable 503 res
 
 [Corvo on Render](https://corvo-portfolio-soham-3n67.onrender.com/) · [Health check](https://corvo-portfolio-soham-3n67.onrender.com/health)
 
-The public portfolio uses fictional data and offers Requester sign-in.
+The Render portfolio offers automatic password entry for fictional Requester, Buyer and Admin accounts.
 
 ### Earlier assessment release
 

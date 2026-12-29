@@ -16,15 +16,30 @@ ROLES={'requester','buyer','admin'}
 SUBMISSION_PASSWORDS={'requester':'corvo-requester-demo'}
 PORTFOLIO_GUEST_ID = "portfolio-public-requester"
 PORTFOLIO_GUEST_PASSWORD = "corvo-portfolio-demo"
+# These are public fixture credentials. Never use the operational role passwords.
+PORTFOLIO_GUESTS = {
+    "requester": (PORTFOLIO_GUEST_ID, PORTFOLIO_GUEST_PASSWORD),
+    "buyer": ("portfolio-public-buyer", PORTFOLIO_ROLE_PASSWORDS["buyer"]),
+    "admin": ("portfolio-public-admin", PORTFOLIO_ROLE_PASSWORDS["admin"]),
+}
+
+
+def _guest_roles(session):
+    """Called only after verifying the hosted database and fixture marker."""
+    if (os.getenv("CORVO_DISPOSABLE_ROLE_DEMO") == "true"
+            and session.get_bind().engine.url.host == "127.0.0.1"):
+        return PORTFOLIO_GUESTS
+    return {"requester": PORTFOLIO_GUESTS["requester"]}
 
 
 def seed_portfolio_guest(session):
     if not hosted_portfolio_requested() or not portfolio_enabled(session):
         return
-    if session.get(User, PORTFOLIO_GUEST_ID) is None:
-        session.add(User(id=PORTFOLIO_GUEST_ID, role="requester", payload={
-            "type": "portfolio_guest", "name": "Fictional demo requester",
-        }))
+    for role, (guest_id, _) in _guest_roles(session).items():
+        if session.get(User, guest_id) is None:
+            session.add(User(id=guest_id, role=role, payload={
+                "type": "portfolio_guest", "name": f"Fictional demo {role}",
+            }))
 
 def submission_access():
     return not hosted_portfolio_requested() and (isolated_demo() or (DEMO and not os.getenv('VERCEL') and os.getenv('SUBMISSION_ACCESS','false').lower()=='true'))
@@ -36,11 +51,15 @@ def portfolio_role_passwords(session):
     if not portfolio_enabled(session):
         return {}
     if hosted_portfolio_requested():
-        guest = session.get(User, PORTFOLIO_GUEST_ID)
-        return {"requester": PORTFOLIO_GUEST_PASSWORD} if (
-            os.getenv("CORVO_PUBLIC_REQUESTER") == "true" and guest and guest.role == "requester"
-            and guest.payload.get("type") == "portfolio_guest" and guest.payload.get("enabled", True)
-        ) else {}
+        if os.getenv("CORVO_PUBLIC_REQUESTER") != "true":
+            return {}
+        public = {}
+        for role, (guest_id, password) in _guest_roles(session).items():
+            guest = session.get(User, guest_id)
+            if (guest and guest.role == role and guest.payload.get("type") == "portfolio_guest"
+                    and guest.payload.get("enabled", True)):
+                public[role] = password
+        return public
     return PORTFOLIO_ROLE_PASSWORDS if DEMO and not isolated_demo() else {}
 
 def registration_enabled():
@@ -119,10 +138,10 @@ def authenticate(name,password):
                     and hmac.compare_digest(password.encode(),PORTFOLIO_ROLE_PASSWORDS[name].encode())
                     and not hosted_portfolio_requested() and name in portfolio_role_passwords(s)):
                 valid=True
-            if (name == "requester" and hosted_portfolio_requested()
-                    and hmac.compare_digest(password.encode(), PORTFOLIO_GUEST_PASSWORD.encode())
-                    and "requester" in portfolio_role_passwords(s)):
-                account = s.get(User, PORTFOLIO_GUEST_ID)
+            if (hosted_portfolio_requested() and name in PORTFOLIO_GUESTS
+                    and hmac.compare_digest(password.encode(), PORTFOLIO_GUESTS[name][1].encode())
+                    and name in portfolio_role_passwords(s)):
+                account = s.get(User, PORTFOLIO_GUESTS[name][0])
                 valid = True
             if not account or account.payload.get('enabled',True) is False or not valid or not account_allowed(account):
                 throttle.failures+=1
@@ -171,6 +190,11 @@ def user(credentials:HTTPAuthorizationCredentials|None=Depends(bearer)):
         with _sessions()() as s:
             session=s.get(AuthSession,value['sid']); account=s.get(User,value['sub'])
             if not session or session.user_id!=value['sub'] or session.revoked or session.expires_at<=now or not account or account.payload.get('enabled',True) is False or account.role not in ROLES or not account_allowed(account): raise ValueError()
+            if account.payload.get("type") == "portfolio_guest" and (
+                    not hosted_portfolio_requested()
+                    or account.id != PORTFOLIO_GUESTS[account.role][0]
+                    or account.role not in portfolio_role_passwords(s)):
+                raise ValueError()
             return Principal(account.id,account.role,session.id,account.payload.get('access_scope','standard'))
     except SQLAlchemyError: raise HTTPException(503,'Authentication storage temporarily unavailable',headers={'Retry-After':'5'})
     except Exception: raise HTTPException(401,'Sign in required',headers={'WWW-Authenticate':'Bearer'})

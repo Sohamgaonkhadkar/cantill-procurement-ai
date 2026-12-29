@@ -164,6 +164,14 @@ export function Login() {
       ? roleOptions.roles.find((item) => item.role === selectedRole)?.password
       : undefined;
   const publicPassword = kind === "role" ? controlledPassword(role) : undefined;
+  const allDemoRoles = ["requester", "buyer", "admin"].every(
+    (name) => Boolean(controlledPassword(name)),
+  );
+  const requesterOnly =
+    portfolioWorkspace &&
+    controlledPassword("requester") &&
+    !controlledPassword("buyer") &&
+    !controlledPassword("admin");
   useEffect(() => {
     if (
       !portfolioWorkspace &&
@@ -274,7 +282,12 @@ export function Login() {
           {portfolioWorkspace ? (
             <div className="demo-workspace-invite" role="note">
               <strong>Portfolio workspace · fictional data</strong>
-              {controlledPassword("requester") && !controlledPassword("buyer") ? (
+              {allDemoRoles ? (
+                <p>
+                  Choose Requester, Buyer or Admin and click Sign in. Each demo
+                  password fills automatically. Use fictional data only.
+                </p>
+              ) : requesterOnly ? (
                 <p>
                   Select Requester and click Sign in. The demo password fills
                   automatically. Buyer and Admin require separate access.
@@ -289,7 +302,7 @@ export function Login() {
                 automatically. Changes stay in this separate workspace.
               </p>
               <a href="https://corvo-portfolio-soham-3n67.onrender.com/">
-                Open the public Requester demo ↗
+                Open the public portfolio demo ↗
               </a>
             </div>
           ) : options.data?.demo_url ? (
@@ -347,9 +360,7 @@ export function Login() {
                 }}
               >
                 <option value="requester">
-                  {portfolioWorkspace &&
-                  controlledPassword("requester") &&
-                  !controlledPassword("buyer")
+                  {requesterOnly
                     ? "Requester · public demo available"
                     : "Requester"}
                 </option>

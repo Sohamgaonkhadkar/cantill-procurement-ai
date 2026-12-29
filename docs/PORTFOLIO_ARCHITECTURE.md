@@ -73,7 +73,7 @@ flowchart LR
     Guard --> Commit[Audited transaction and distinct reviewer check]
 ```
 
-The public hosted account resolves to a separate fictional Requester identity. Buyer and Admin use private credentials on the hosted site. Saved investigations are scoped to their owner. Policies, quotation reviews, and purchasing operations use separate role checks.
+The default hosted profile allows a fictional Requester when enabled. The disposable Render container also enables separate fictional Buyer and Admin identities using `CORVO_DISPOSABLE_ROLE_DEMO=true`. This requires the verified portfolio fixture and a database on 127.0.0.1. The public credentials map to guest accounts. Operational credentials stay private and owner actions remain blocked. Saved investigations are scoped to their owner. Policies, quotation reviews, and purchasing operations use separate role checks.
 
 Request Studio accepts draft intake and explicit submission. Buyer and Admin can open Policy Reactor for cited rule and version questions. Buyer Inbox binds explanations to a specific stored run and requirement. The server checks the role and conversation scope before returning history or citations. Requester views omit policy snapshots and rule traces, and earlier requester chat sessions without an intake scope are closed to prevent disclosure from mixed conversations.
 

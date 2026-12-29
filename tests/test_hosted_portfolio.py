@@ -68,3 +68,81 @@ def test_hosted_demo_password_is_requester_only(client, monkeypatch):
     monkeypatch.setenv("CORVO_PUBLIC_REQUESTER", "false")
     assert client.get("/api/auth/options").json()["roles"] == []
     assert client.post("/api/auth/login", json={"role": "requester", "password": published[0]["password"]}).status_code == 401
+
+
+@pytest.fixture
+def disposable_portfolio(client, monkeypatch):
+    """Use the test database for storage with the Render database identity."""
+    from sqlalchemy.engine import make_url
+    from backend import api, security
+    from backend.investigations.fixtures import MARKER, VERSION
+
+    monkeypatch.setenv("WORKSPACE_MODE", "portfolio")
+    monkeypatch.setenv("CORVO_PORTFOLIO_ENABLED", "true")
+    monkeypatch.setenv("CORVO_PUBLIC_REQUESTER", "true")
+    monkeypatch.setenv("CORVO_DISPOSABLE_ROLE_DEMO", "true")
+    monkeypatch.setattr(api.engine, "url", make_url(URL.replace("db.example", "127.0.0.1")))
+    monkeypatch.setattr(security, "DEMO", False)
+    with api.Session.begin() as session:
+        session.add(db.Dataset(id=MARKER, payload={"fixture": VERSION}))
+        session.flush()
+        security.seed_portfolio_guest(session)
+        session.flush()
+        security.seed_portfolio_guest(session)
+    client.headers.pop("Authorization")
+    return client
+
+
+def test_disposable_roles_are_separate_guests_with_limited_permissions(disposable_portfolio):
+    client = disposable_portfolio
+    options = client.get("/api/auth/options").json()
+    assert options["workspace_mode"] == "portfolio"
+    assert not options["registration_enabled"]
+    credentials = {r["role"]: r["password"] for r in options["roles"]}
+    assert set(credentials) == {"requester", "buyer", "admin"}
+    assert len(set(credentials.values())) == 3
+    for role, password in credentials.items():
+        for other, wrong in credentials.items():
+            if other != role:
+                assert client.post("/api/auth/login", json={"role": role, "password": wrong}).status_code == 401
+        result = client.post("/api/auth/login", json={"role": role, "password": password})
+        assert result.status_code == 200
+        assert result.json()["user_id"] == "portfolio-public-" + role
+        headers = {"Authorization": "Bearer " + result.json()["access_token"]}
+        assert client.get("/api/auth/me", headers=headers).json()["role"] == role
+        assert client.get("/api/overview", headers=headers).status_code == 200
+        assert client.get("/api/policies", headers=headers).status_code == (403 if role == "requester" else 200)
+        assert client.get("/api/users", headers=headers).status_code == 403
+        assert client.post("/api/admin/import-data", headers=headers, files={"file": ("fiction.zip", b"")}).status_code == 403
+        assert client.post("/api/auth/logout", headers=headers).status_code == 200
+        assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_extra_role_access_requires_disposable_database_and_guest(disposable_portfolio, monkeypatch):
+    from backend import api
+    from sqlalchemy.engine import make_url
+
+    client = disposable_portfolio
+    def passwords():
+        return {r["role"]: r["password"] for r in client.get("/api/auth/options").json()["roles"]}
+
+    original = passwords()
+    admin = {"role": "admin", "password": original["admin"]}
+    token = client.post("/api/auth/login", json=admin).json()["access_token"]
+    with monkeypatch.context() as patch:
+        patch.setattr(api.engine, "url", make_url(URL))
+        assert set(passwords()) == {"requester"}
+        assert client.post("/api/auth/login", json=admin).status_code == 401
+        assert client.get("/api/auth/me", headers={"Authorization": "Bearer " + token}).status_code == 401
+    with monkeypatch.context() as patch:
+        patch.delenv("CORVO_DISPOSABLE_ROLE_DEMO")
+        assert set(passwords()) == {"requester"}
+        assert client.post("/api/auth/login", json=admin).status_code == 401
+    with api.Session.begin() as session:
+        guest = session.get(db.User, "portfolio-public-admin")
+        guest.payload = {**guest.payload, "enabled": False}
+        session.get(db.User, "portfolio-public-buyer").role = "admin"
+    assert set(passwords()) == {"requester"}
+    assert client.post("/api/auth/login", json=admin).status_code == 401
+    monkeypatch.setenv("CORVO_PUBLIC_REQUESTER", "false")
+    assert passwords() == {}

@@ -52,4 +52,4 @@ The GitHub portfolio branch can advance independently of production. The Vercel 
 
 The requester autofill update was published in deployment `dpl_mmCe1UqYgC9Szs5nkki9nS4PHuNW`. The expanded Banyan Forge data and Policy Reactor changes are available on the GitHub portfolio branch.
 
-On 8 December 2026, deployment `dpl_4W58aS5eVYz6rinHcMTwvEzJg7Ks` linked to a separate Buyer and Admin demo. The [current Render sign-in](https://corvo-portfolio-soham-3n67.onrender.com/) offers the fictional Requester role. Buyer and Admin require separate access.
+On 8 December 2026, deployment `dpl_4W58aS5eVYz6rinHcMTwvEzJg7Ks` linked to a separate Buyer and Admin demo. The [current Render sign-in](https://corvo-portfolio-soham-3n67.onrender.com/) offers separate fictional Requester, Buyer and Admin accounts with automatic password entry. This applies only to the disposable Render demo.

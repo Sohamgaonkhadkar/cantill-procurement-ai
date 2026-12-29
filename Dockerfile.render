@@ -57,6 +57,8 @@ export ADMIN_PASSWORD="$(openssl rand -hex 24)"
 export BUYER_PASSWORD="$(openssl rand -hex 24)"
 export REQUESTER_PASSWORD="$(openssl rand -hex 24)"
 export WORKSPACE_MODE=portfolio CORVO_PORTFOLIO_ENABLED=true CORVO_PUBLIC_REQUESTER=true
+# Only this disposable database is shared by all three public demo roles.
+export CORVO_DISPOSABLE_ROLE_DEMO=true
 export DEMO_MODE=false PUBLIC_REGISTRATION=false AI_EXTERNAL_CALLS_ENABLED=false CORVO_PORTFOLIO_OPENAI=false
 export CORS_ORIGINS="${RENDER_EXTERNAL_URL:-http://localhost:10000}"
 export HOME=/home/corvo
