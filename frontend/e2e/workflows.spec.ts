@@ -56,7 +56,7 @@ test("synthetic auth-discovery presentation autofills only isolated demo roles, 
 test("one login page autofills built-in demo roles and keeps individual passwords private", async ({ page }) => {
   await page.route("**/api/auth/options", (route) => route.fulfill({ json: {
     submission_access: false, registration_enabled: true, roles: [],
-    workspace_mode: "live", demo_url: "https://corvo-procurement-demo.vercel.app",
+    workspace_mode: "live", demo_url: "https://demo.example.test",
   } }));
   await page.route("**/demo-api/auth/options", (route) => route.fulfill({ json: {
     submission_access: true, registration_enabled: true, workspace_mode: "demo", demo_url: null,
