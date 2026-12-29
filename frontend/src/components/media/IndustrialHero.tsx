@@ -11,6 +11,7 @@ import { Upload } from "lucide-react";
 import { useEffectivePolicy, useOverview, useRequests } from "@/api/hooks";
 import { traceUrl } from "@/components/Workflow";
 import { CoreScene, STAGES } from "@/components/CoreScene";
+import { OptionalScene } from "@/components/OptionalScene";
 import {
   Button,
   Counter,
@@ -181,14 +182,16 @@ export function IndustrialHero({
         style={{ scale: coreScale, rotate: coreRotate }}
       >
         <div className="hero-machine-view absolute inset-0 bottom-[140px]">
-          <CoreScene
-            activeStage={hover}
-            onHoverStage={setHover}
-            onSelectStage={(i) =>
-              navigate(i === 2 ? queuedTrace : STAGE_TARGET[i])
-            }
-            onCoreClick={() => navigate(queuedTrace)}
-          />
+          <OptionalScene>
+            <CoreScene
+              activeStage={hover}
+              onHoverStage={setHover}
+              onSelectStage={(i) =>
+                navigate(i === 2 ? queuedTrace : STAGE_TARGET[i])
+              }
+              onCoreClick={() => navigate(queuedTrace)}
+            />
+          </OptionalScene>
         </div>
         {/* Stage rail — DOM overlay, focusable and screen-reader reachable.
             Hovering syncs with the in-canvas nodes; clicking opens that stage's workspace. */}

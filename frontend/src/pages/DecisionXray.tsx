@@ -12,6 +12,7 @@ import {
 } from "@/components/Workflow";
 import { Button, ErrorBlock, LoadingBlock, RouteTag } from "@/components/ui";
 import { XRayScene, type XPlate, type ViewState } from "@/components/XRayScene";
+import { hasWebGL2, OptionalScene } from "@/components/OptionalScene";
 import { ApprovalPanel } from "@/components/ApprovalPanel";
 import { InvestigateRequirement } from "@/components/InvestigateRequirement";
 import { formatMoney } from "@/lib/format";
@@ -45,6 +46,7 @@ export default function DecisionXray() {
   });
   const [stage, setStage] = useState(0);
   const [twoD, setTwoD] = useState(false);
+  const [canRender3D, setCanRender3D] = useState(hasWebGL2);
   const view = useRef<ViewState>({ yaw: 0, pitch: 0 });
   const drag = useRef<{
     x: number;
@@ -152,17 +154,21 @@ export default function DecisionXray() {
             <span className="num">
               {r.approval_status} · {r.id}
             </span>
-            <Button size="sm" onClick={() => setTwoD(!twoD)}>
-              {twoD ? "3D machine" : "2D evidence"}
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                view.current = { yaw: 0, pitch: 0 };
-              }}
-            >
-              Reset view
-            </Button>
+            {canRender3D && (
+              <Button size="sm" onClick={() => setTwoD(!twoD)}>
+                {twoD ? "3D machine" : "2D evidence"}
+              </Button>
+            )}
+            {canRender3D && !twoD && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  view.current = { yaw: 0, pitch: 0 };
+                }}
+              >
+                Reset view
+              </Button>
+            )}
           </div>
           <InvestigateRequirement
             key={selection.runId + r.id}
@@ -183,7 +189,7 @@ export default function DecisionXray() {
                   </Button>
                 ))}
               </div>
-              {!twoD ? (
+              {canRender3D && !twoD ? (
                 <div
                   className="xray-canvas grid-bg"
                   onPointerDown={(event) => {
@@ -219,20 +225,22 @@ export default function DecisionXray() {
                     drag.current = null;
                   }}
                 >
-                  <XRayScene
-                    plates={plates}
-                    selected={stage}
-                    route={
-                      r.decision === "PO"
-                        ? "direct"
-                        : r.decision === "SOURCING_REQUEST"
-                          ? "sourcing"
-                          : null
-                    }
-                    view={view}
-                    onSelect={setStage}
-                    runId={0}
-                  />
+                  <OptionalScene onFailure={() => setCanRender3D(false)}>
+                    <XRayScene
+                      plates={plates}
+                      selected={stage}
+                      route={
+                        r.decision === "PO"
+                          ? "direct"
+                          : r.decision === "SOURCING_REQUEST"
+                            ? "sourcing"
+                            : null
+                      }
+                      view={view}
+                      onSelect={setStage}
+                      runId={0}
+                    />
+                  </OptionalScene>
                 </div>
               ) : null}
               <div className="surface-dark mt-4 p-5">
