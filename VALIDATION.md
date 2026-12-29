@@ -170,7 +170,15 @@ Injected database connection failures and pool timeouts return retryable 503 res
 
 ## Evaluator access and publication
 
-The exact public hostname is [corvo-procurement.vercel.app](https://corvo-procurement.vercel.app), with a public [health endpoint](https://corvo-procurement.vercel.app/health). Fresh unauthenticated browser checks reach the application login without Vercel account access. Built-in roles use the isolated fictional database through the same website; private evaluator credentials use the assessment database. Public signup now creates fictional-demo Requesters only. Hosted assessment self-registration is rejected even with a mistaken enabling flag. Legacy self-registered assessment sessions are denied; owner-provisioned individuals remain authorized. Public demo Admins cannot administer identities or replace master data.
+### Public portfolio
+
+[Corvo on Render](https://corvo-portfolio-soham-3n67.onrender.com/) · [Health check](https://corvo-portfolio-soham-3n67.onrender.com/health)
+
+The public portfolio uses fictional data and offers Requester sign-in.
+
+### Earlier assessment release
+
+During the Vercel assessment release, fresh unauthenticated browser checks reached the application login without Vercel account access. Built-in roles use the isolated fictional database through the same website; private evaluator credentials use the assessment database. Public signup now creates fictional-demo Requesters only. Hosted assessment self-registration is rejected even with a mistaken enabling flag. Legacy self-registered assessment sessions are denied; owner-provisioned individuals remain authorized. Public demo Admins cannot administer identities or replace master data.
 
 The evaluator uses Admin role with evaluation scope: policy and procurement workflows are available, while account administration and bulk master replacement return 403. Anonymous export and cross-workspace tokens are rejected. Credentials stay private; delivery cannot be inferred from automated access tests. No separate credential-email requirement is claimed. They are not embedded in the public URL, repository or frontend. The URL-only form is not treated as a credential channel.
 

@@ -56,7 +56,7 @@ test("synthetic auth-discovery presentation autofills only isolated demo roles, 
 test("one login page autofills built-in demo roles and keeps individual passwords private", async ({ page }) => {
   await page.route("**/api/auth/options", (route) => route.fulfill({ json: {
     submission_access: false, registration_enabled: true, roles: [],
-    workspace_mode: "live", demo_url: "https://corvo-procurement-demo.vercel.app",
+    workspace_mode: "live", demo_url: "https://demo.example.test",
   } }));
   await page.route("**/demo-api/auth/options", (route) => route.fulfill({ json: {
     submission_access: true, registration_enabled: true, workspace_mode: "demo", demo_url: null,
@@ -76,7 +76,7 @@ test("one login page autofills built-in demo roles and keeps individual password
   await expect(page).toHaveURL("http://127.0.0.1:5175/");
 });
 
-test("hosted portfolio links to fictional Buyer and Admin sign-in", async ({
+test("hosted portfolio guides visitors to the public Requester account", async ({
   page,
 }) => {
   await page.route("**/api/auth/options", (route) =>
@@ -92,8 +92,8 @@ test("hosted portfolio links to fictional Buyer and Admin sign-in", async ({
   );
   await page.goto("/");
   await expect(
-    page.getByRole("link", { name: /Open the Buyer and Admin demo/ }),
-  ).toHaveAttribute("href", "https://corvo-procurement-demo.vercel.app/");
+    page.getByText(/Select Requester and click Sign in/),
+  ).toBeVisible();
   const role = page.getByLabel("Role", { exact: true });
   const password = page.getByLabel("Password", { exact: true });
   await expect(password).toHaveValue("test-public-requester");

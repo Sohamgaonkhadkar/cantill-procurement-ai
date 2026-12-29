@@ -12,7 +12,7 @@ test("public personal signup targets fictional data while assessment login stays
         registration_enabled: false,
         roles: [],
         workspace_mode: "live",
-        demo_url: "https://corvo-procurement-demo.vercel.app",
+        demo_url: "https://demo.example.test",
       },
     }),
   );
